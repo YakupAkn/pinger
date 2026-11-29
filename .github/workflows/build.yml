@@ -1,0 +1,101 @@
+name: Build Pinger
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bagimliliklar
+        run: python -m pip install --upgrade nuitka ordered-set zstandard PySide6
+      - name: pinger.exe (Nuitka)
+        shell: bash
+        working-directory: src
+        run: |
+          python -m nuitka --onefile --enable-plugin=pyside6 \
+            --windows-console-mode=disable --msvc=latest \
+            --assume-yes-for-downloads --noinclude-qt-translations --remove-output \
+            --output-dir=../dist/windows --output-filename=pinger.exe \
+            --company-name=Pinger --product-name=Pinger \
+            --file-description="Pinger - ag gecikme ve kesinti izleyici" \
+            --file-version=1.0.0.0 --product-version=1.0.0.0 \
+            main.py
+      - name: Kurulum dosyasi (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" windows\setup.iss
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\portable\Pinger | Out-Null
+          Copy-Item dist\windows\pinger.exe dist\portable\Pinger\
+          "Portable mod: veriler bu klasorde tutulur." | Set-Content dist\portable\Pinger\portable.txt
+          Compress-Archive -Path dist\portable\Pinger -DestinationPath dist\pinger-portable-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pinger-windows
+          path: |
+            dist/windows/pinger.exe
+            dist/pinger-setup.exe
+            dist/pinger-portable-windows.zip
+
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Bagimliliklar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf libxcb-cursor0 libegl1 libxkbcommon-x11-0
+          python -m pip install --upgrade nuitka ordered-set zstandard PySide6
+      - name: pinger (Nuitka)
+        working-directory: src
+        run: |
+          python -m nuitka --onefile --enable-plugin=pyside6 \
+            --assume-yes-for-downloads --noinclude-qt-translations --remove-output \
+            --output-dir=../dist/linux --output-filename=pinger main.py
+      - name: Portable + kurulum paketi
+        run: |
+          mkdir -p dist/portable/Pinger
+          install -m755 dist/linux/pinger dist/portable/Pinger/pinger
+          echo "Portable mod: veriler bu klasorde tutulur." > dist/portable/Pinger/portable.txt
+          tar -C dist/portable -czf dist/pinger-portable-linux.tar.gz Pinger
+          tar -czf dist/pinger-linux-install.tar.gz linux/install.sh dist/linux/pinger
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pinger-linux
+          path: |
+            dist/linux/pinger
+            dist/pinger-portable-linux.tar.gz
+            dist/pinger-linux-install.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/pinger-setup.exe
+            out/pinger-portable-windows.zip
+            out/pinger-portable-linux.tar.gz
+            out/pinger-linux-install.tar.gz

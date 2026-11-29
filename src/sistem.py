@@ -1,0 +1,137 @@
+"""Platform yardımcıları (Windows/Linux): veri klasörü, otomatik başlatma, tek kopya."""
+import os
+import sys
+
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
+
+try:
+    import winreg
+except ImportError:  # Windows dışı (geliştirme/test)
+    winreg = None
+
+_RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+_ADI = "Pinger"
+_SOKET = "pinger-tek-kopya-6f2d"
+
+
+WINDOWS = sys.platform == "win32"
+_OTOBASLAT = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+    "autostart", "pinger.desktop")
+
+
+def uygulama_klasoru():
+    """Çalıştırılan exe'nin (veya betiğin) bulunduğu klasör."""
+    if _derlenmis_mi():
+        try:
+            yol = __compiled__.original_argv0  # noqa: F821
+        except Exception:
+            yol = None
+        return os.path.dirname(os.path.abspath(yol or sys.argv[0]))
+    return os.path.dirname(os.path.abspath(sys.argv[0]))
+
+
+def portable_mi():
+    """Yanında portable.txt varsa ya da --portable verildiyse taşınabilir mod."""
+    return "--portable" in sys.argv or os.path.exists(
+        os.path.join(uygulama_klasoru(), "portable.txt"))
+
+
+def veri_klasoru():
+    if portable_mi():
+        yol = os.path.join(uygulama_klasoru(), "pinger-veri")
+        os.makedirs(yol, exist_ok=True)
+        return yol
+    if WINDOWS:
+        taban = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    else:
+        taban = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    yol = os.path.join(taban, "Pinger")
+    os.makedirs(yol, exist_ok=True)
+    return yol
+
+
+def _derlenmis_mi():
+    try:
+        __compiled__  # noqa: F821  (Nuitka tarafından tanımlanır)
+        return True
+    except NameError:
+        return False
+
+
+def _baslangic_komutu():
+    if _derlenmis_mi():
+        try:
+            yol = __compiled__.original_argv0  # noqa: F821
+        except Exception:
+            yol = None
+        yol = os.path.abspath(yol or sys.argv[0])
+        return f'"{yol}" --tray'
+    betik = os.path.abspath(sys.argv[0])
+    py = sys.executable.replace("python.exe", "pythonw.exe") if WINDOWS else sys.executable
+    return f'"{py}" "{betik}" --tray'
+
+
+def baslangicta_mi():
+    if not WINDOWS:
+        return os.path.exists(_OTOBASLAT)
+    if winreg is None:
+        return False
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN) as k:
+            winreg.QueryValueEx(k, _ADI)
+            return True
+    except OSError:
+        return False
+
+
+def baslangic_ayarla(acik):
+    if not WINDOWS:
+        if acik:
+            os.makedirs(os.path.dirname(_OTOBASLAT), exist_ok=True)
+            with open(_OTOBASLAT, "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=Pinger\n"
+                        f"Exec={_baslangic_komutu()}\nTerminal=false\n"
+                        "X-GNOME-Autostart-enabled=true\n")
+        elif os.path.exists(_OTOBASLAT):
+            os.remove(_OTOBASLAT)
+        return
+    if winreg is None:
+        return
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN, 0, winreg.KEY_SET_VALUE) as k:
+        if acik:
+            winreg.SetValueEx(k, _ADI, 0, winreg.REG_SZ, _baslangic_komutu())
+        else:
+            try:
+                winreg.DeleteValue(k, _ADI)
+            except OSError:
+                pass
+
+
+# ------------------------------------------------------------ tek kopya
+def onceki_kopyayi_uyar():
+    """Çalışan bir Pinger varsa ona 'pencereyi aç' der ve True döner."""
+    s = QLocalSocket()
+    s.connectToServer(_SOKET)
+    if s.waitForConnected(400):
+        s.write(b"ac")
+        s.flush()
+        s.waitForBytesWritten(400)
+        s.disconnectFromServer()
+        return True
+    return False
+
+
+def sunucu_baslat(geri_cagri):
+    QLocalServer.removeServer(_SOKET)
+    sunucu = QLocalServer()
+
+    def yeni():
+        while sunucu.hasPendingConnections():
+            s = sunucu.nextPendingConnection()
+            s.readyRead.connect(lambda s=s: (s.readAll(), geri_cagri()))
+            s.disconnected.connect(s.deleteLater)
+
+    sunucu.newConnection.connect(yeni)
+    sunucu.listen(_SOKET)
+    return sunucu

@@ -1,0 +1,7 @@
+dist/
+release/
+ekran/
+__pycache__/
+/*.exe
+/*.zip
+/*.tar.gz

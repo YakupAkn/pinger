@@ -1,0 +1,72 @@
+name: Test Pinger
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Test edilecek release etiketi"
+        default: "v1.0.0"
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Bagimliliklar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb scrot libxcb-cursor0 libegl1 libgl1 libfontconfig1 fonts-dejavu-core \
+            libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+      - name: Release dosyasini indir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download ${{ inputs.tag }} -R ${{ github.repository }} -p pinger-portable-linux.tar.gz
+      - name: Ac ve ekran goruntusu al
+        run: |
+          tar xzf pinger-portable-linux.tar.gz
+          xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
+            ./Pinger/pinger > run.log 2>&1 &
+            PID=$!
+            sleep 25
+            scrot shot-linux.png || true
+            echo "--- pinger calisiyor mu? ---"; kill -0 $PID && echo EVET || echo HAYIR
+            kill $PID 2>/dev/null || true
+          '
+          echo "--- uygulama logu ---"; cat run.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-linux
+          path: |
+            shot-linux.png
+            run.log
+          retention-days: 2
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Release dosyasini indir
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download ${{ inputs.tag }} -R ${{ github.repository }} -p pinger-portable-windows.zip
+      - name: Ac ve ekran goruntusu al
+        shell: pwsh
+        run: |
+          Expand-Archive pinger-portable-windows.zip -DestinationPath app
+          Start-Process app\Pinger\pinger.exe
+          Start-Sleep 25
+          "--- pinger calisiyor mu? ---"
+          if (Get-Process pinger -ErrorAction SilentlyContinue) { "EVET" } else { "HAYIR" }
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("shot-windows.png")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-windows
+          path: shot-windows.png
+          retention-days: 2
