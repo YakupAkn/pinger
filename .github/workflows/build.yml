@@ -16,6 +16,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Surumu etiketten ayarla
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          case "$V" in [0-9]*) ;; *) V="0.0.0" ;; esac
+          sed -i "s/^SURUM = .*/SURUM = \"$V\"/" src/surum.py
+          echo "SURUM=$V" >> "$GITHUB_ENV"
       - name: Bagimliliklar
         run: python -m pip install --upgrade nuitka ordered-set zstandard PySide6
       - name: pinger.exe (Nuitka)
@@ -28,7 +35,7 @@ jobs:
             --output-dir=../dist/windows --output-filename=pinger.exe \
             --company-name=Pinger --product-name=Pinger \
             --file-description="Pinger - ag gecikme ve kesinti izleyici" \
-            --file-version=1.0.0.0 --product-version=1.0.0.0 \
+            --file-version=$SURUM.0 --product-version=$SURUM.0 \
             main.py
       - name: Kurulum dosyasi (Inno Setup)
         shell: pwsh
@@ -57,6 +64,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Surumu etiketten ayarla
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          case "$V" in [0-9]*) ;; *) V="0.0.0" ;; esac
+          sed -i "s/^SURUM = .*/SURUM = \"$V\"/" src/surum.py
+          echo "SURUM=$V" >> "$GITHUB_ENV"
       - name: Bagimliliklar
         run: |
           sudo apt-get update
@@ -94,6 +108,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
             out/pinger-setup.exe
             out/pinger-portable-windows.zip

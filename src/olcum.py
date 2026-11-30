@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QThread, Signal
 
+import wifi
+
 HEDEFLER = (
     ("Cloudflare", "1.1.1.1", 443),
     ("Google", "8.8.8.8", 443),
@@ -131,8 +133,10 @@ class Olcucu(QThread):
                 isler = {ad: havuz.submit(tcp_ms, ip, port)
                          for ad, ip, port in HEDEFLER}
                 gw_is = havuz.submit(ping_ms, gecit) if gecit else None
+                wifi_is = havuz.submit(wifi.bilgi)
                 sonuc = {ad: f.result() for ad, f in isler.items()}
                 gw = gw_is.result() if gw_is else None
+                wifi_var, ssid = wifi_is.result()
                 if gw is not None:
                     gw_yanit = True
 
@@ -144,5 +148,7 @@ class Olcucu(QThread):
                     # Ağ geçidi ICMP'ye hiç yanıt vermediyse "bilinmiyor" say
                     "gw_var": bool(gecit) and gw_yanit,
                     "hedefler": sonuc,
+                    "wifi_var": wifi_var,   # Wi-Fi adaptörü var mı
+                    "ssid": ssid,           # bağlı Wi-Fi adı (bağlı değilse None)
                 })
                 self._dur.wait(max(0.2, ARALIK - (time.monotonic() - basla)))

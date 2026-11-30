@@ -167,8 +167,10 @@ class Segment(QWidget):
     secildi = Signal(int)
     GEN = 62
 
-    def __init__(self, etiketler, secili=0, parent=None):
+    def __init__(self, etiketler, secili=0, parent=None, gen=None):
         super().__init__(parent)
+        if gen:
+            self.GEN = gen
         self._et = list(etiketler)
         self._secili = secili
         self._konum = float(secili)
@@ -325,7 +327,7 @@ class KesintiListesi(QWidget):
             y = i * self.SATIR
             suruyor = k["bit"] is None
             bit = simdi if suruyor else k["bit"]
-            renk = tema.UYARI if k["neden"] == "yerel" else tema.KOTU
+            renk = tema.UYARI if k["neden"] == "yerel" else tema.KOTU  # wifi = kırmızı
 
             p.setPen(SIFIR_KALEM)
             p.setBrush(renk)
@@ -343,8 +345,10 @@ class KesintiListesi(QWidget):
                        f"{tema.zaman_metni(k['bas'])}  →  {bitis}")
             p.setFont(font(12))
             p.setPen(tema.SOLUK)
-            p.drawText(QRectF(18, y + 24, w - 140, 16), SOL,
-                       tema.NEDEN_ETIKET.get(k["neden"], "Bağlantı koptu"))
+            neden = tema.NEDEN_ETIKET.get(k["neden"], "Bağlantı koptu")
+            if k.get("ag"):
+                neden += f"  ·  {k['ag']}"
+            p.drawText(QRectF(18, y + 24, w - 140, 16), SOL, neden)
 
             p.setFont(font(15, QFont.Weight.DemiBold))
             p.setPen(renk if suruyor else tema.METIN)
@@ -380,6 +384,68 @@ class KesintiListesi(QWidget):
         p.setPen(tema.SOLUK)
         p.drawText(QRectF(0, cy + 42, w, 18), ORTA,
                    "Pinger arka planda izlemeye devam ediyor.")
+
+
+class AgListesi(QWidget):
+    """Ağ başına özet: ad, ortalama ping / jitter / kopuk süre ve 10 üzerinden puan."""
+    SATIR = 46
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._veri = []
+        self.setMinimumHeight(self.SATIR)
+
+    def ata(self, veri):
+        self._veri = veri
+        self.setMinimumHeight(max(len(veri), 1) * self.SATIR)
+        self.update()
+
+    @staticmethod
+    def _ms(v):
+        return "—" if v is None else (f"{v:.1f}" if v < 10 else f"{v:.0f}") + " ms"
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(AA)
+        w = self.width()
+        if not self._veri:
+            p.setFont(font(13))
+            p.setPen(tema.SOLUK)
+            p.drawText(QRectF(0, 0, w, self.height()), ORTA, "Henüz ağ verisi yok")
+            return
+        for i, r in enumerate(self._veri):
+            y = i * self.SATIR
+            o = r["ozet"]
+            renk = tema.puan_rengi(o["puan"])
+            p.setPen(SIFIR_KALEM)
+            p.setBrush(renk if r["aktif"] else alfali(renk, 90))
+            p.drawRoundedRect(QRectF(2, y + 11, 3.5, self.SATIR - 22), 1.7, 1.7)
+
+            p.setFont(font(13, QFont.Weight.DemiBold))
+            p.setPen(tema.METIN)
+            ad = r["ag"] + ("  ·  bağlı" if r["aktif"] else "")
+            p.drawText(QRectF(18, y + 6, w - 170, 18), SOL, ad)
+            p.setFont(font(12))
+            p.setPen(tema.SOLUK)
+            kopuk = tema.sure_metni(o["kopuk_saat"] * 3600) if o["kopuk_saat"] else "0"
+            p.drawText(QRectF(18, y + 24, w - 170, 16), SOL,
+                       f"Ort. ping {self._ms(o['ortalama_ping_ms'])}  ·  "
+                       f"Jitter {self._ms(o['jitter_ms'])}  ·  "
+                       f"Kopuk {kopuk}  ·  {o['kesinti_sayisi']} kesinti")
+
+            p.setFont(font(20, QFont.Weight.DemiBold))
+            p.setPen(renk)
+            p.drawText(QRectF(w - 160, y + 3, 124, 26), SAG, tema.puan_metni(o["puan"]))
+            p.setFont(font(11))
+            p.setPen(tema.SILIK)
+            p.drawText(QRectF(w - 36, y + 3, 30, 26), SAG, "/10")
+            if not o["puan_guvenilir"]:
+                p.setFont(font(10))
+                p.drawText(QRectF(w - 160, y + 26, 154, 14), SAG, "ön değerlendirme")
+            if i < len(self._veri) - 1:
+                p.setPen(QPen(QColor(255, 255, 255, 12), 1))
+                p.drawLine(QPointF(18, y + self.SATIR - 0.5),
+                           QPointF(w - 6, y + self.SATIR - 0.5))
 
 
 # =============================================================== grafik

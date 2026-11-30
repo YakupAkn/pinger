@@ -1,0 +1,132 @@
+"""Ağ bazlı özet: 10 üzerinden puan ve her ağ için ayrı JSON dosyası.
+
+Her ağ 10 puanla başlar; kesinti, paket kaybı, gecikme, dalgalanma (jitter) ve
+Wi-Fi kopmaları puanı düşürür. Tüm sayaçlar Depo'daki 'ag' tablosunda
+birikimli tutulur (30 günlük ham ölçüm temizliğinden etkilenmez).
+"""
+import hashlib
+import json
+import os
+import re
+import time
+
+NEDEN_ADI = {
+    "wifi": "Wi-Fi bağlantısı koptu",
+    "yerel": "Yerel ağ (modem/router)",
+    "internet": "İnternet servis sağlayıcısı",
+    "bilinmiyor": "Belirlenemedi",
+}
+GUVENILIR_SN = 600   # bu kadar izlenmemiş ağın puanı "ön değerlendirme" sayılır
+TABAN_SN = 3600      # puanda oranlar en az 1 saatlik izlemeye göre hesaplanır:
+                     # yeni bir ağdaki tek kısa kopma puanı hemen sıfırlamasın
+
+# (ad, en çok düşülecek puan) - toplam 10
+AGIRLIK = {"kesinti": 4.0, "kayip": 2.0, "gecikme": 1.5, "jitter": 1.5, "wifi": 1.0}
+
+
+def _sinirla(x, ust):
+    return max(0.0, min(ust, x))
+
+
+def ozet(a, simdi_acik_sn=0):
+    """Sayaç sözlüğünden (Depo.ag_sayaclari) okunabilir özet + puan üretir.
+
+    simdi_acik_sn: şu an süren kesintinin henüz sayaca eklenmemiş süresi.
+    """
+    izlenen = a["izlenen_sn"]
+    kopuk = a["kopuk_sn"] + max(0, simdi_acik_sn)
+    kopuk = min(kopuk, izlenen) if izlenen else kopuk
+    ort = a["ms_topl"] / a["ms_n"] if a["ms_n"] else None
+    jit = a["jit_topl"] / a["jit_n"] if a["jit_n"] else None
+    gw = a["gw_topl"] / a["gw_n"] if a["gw_n"] else None
+    kayip = a["hata"] / a["n"] * 100.0 if a["n"] else None
+    kopuk_yuzde = kopuk / izlenen * 100.0 if izlenen else 0.0
+    gun = izlenen / 86400.0
+
+    kopuk_puan = kopuk / max(izlenen, TABAN_SN) * 100.0
+    kayip_puan = a["hata"] / max(a["n"], TABAN_SN / 3.0) * 100.0
+    ceza = {
+        # %1 kopuk = 0,8 puan; %5 ve üstü = 4 puan
+        "kesinti": _sinirla(kopuk_puan * 0.8, AGIRLIK["kesinti"]),
+        # %5 paket kaybı = 2 puan
+        "kayip": _sinirla(kayip_puan * 0.4, AGIRLIK["kayip"]),
+        # 40 ms'ye kadar ceza yok, 200 ms'de tam ceza
+        "gecikme": _sinirla(((ort or 0.0) - 40.0) / 160.0 * AGIRLIK["gecikme"], AGIRLIK["gecikme"]),
+        # 5 ms'ye kadar ceza yok, 50 ms'de tam ceza
+        "jitter": _sinirla(((jit or 0.0) - 5.0) / 45.0 * AGIRLIK["jitter"], AGIRLIK["jitter"]),
+        # günde 4 Wi-Fi kopması = 1 puan (izlenen süre 1 günden kısaysa 1 gün sayılır)
+        "wifi": _sinirla(a["wifi_kopma_n"] / max(gun, 1.0) * 0.25, AGIRLIK["wifi"]),
+    }
+    puan = round(max(0.0, 10.0 - sum(ceza.values())), 1)
+    return {
+        "puan": puan,
+        "puan_guvenilir": izlenen >= GUVENILIR_SN,
+        "izlenen_saat": round(izlenen / 3600.0, 2),
+        "kopuk_saat": round(kopuk / 3600.0, 2),
+        "kopuk_yuzde": round(kopuk_yuzde, 2),
+        "kesinti_sayisi": a["kesinti_n"],
+        "wifi_kopma_sayisi": a["wifi_kopma_n"],
+        "en_uzun_kesinti_sn": a["en_uzun_sn"],
+        "ortalama_ping_ms": None if ort is None else round(ort, 1),
+        "en_yuksek_ping_ms": None if a["ms_max"] is None else round(a["ms_max"], 1),
+        "jitter_ms": None if jit is None else round(jit, 1),
+        "ag_gecidi_ort_ms": None if gw is None else round(gw, 1),
+        "paket_kaybi_yuzde": None if kayip is None else round(kayip, 2),
+        "olcum_sayisi": a["n"],
+        "ilk_gorulme": a["ilk"],
+        "son_gorulme": a["son"],
+        "puan_kirilimi": {k: round(-v, 2) for k, v in ceza.items()},
+    }
+
+
+def puan_rengi_kodu(p):
+    """'iyi' / 'uyari' / 'kotu' - arayüz renklendirmesi için."""
+    return "iyi" if p >= 8 else "uyari" if p >= 5 else "kotu"
+
+
+# ------------------------------------------------------------ dosyalar
+def dosya_adi(ssid):
+    temiz = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", ssid).strip(". ") or "adsiz"
+    temiz = temiz[:80]
+    if temiz != ssid:  # temizlenen adlar çakışmasın
+        temiz += "-" + hashlib.sha1(ssid.encode("utf-8")).hexdigest()[:6]
+    return temiz + ".json"
+
+
+def _zaman(ts):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)) if ts else None
+
+
+def yaz(klasor, depo, simdi=None):
+    """Her ağ için <klasor>/<ağ>.json dosyasını günceller. Yazılan ağ sayısını döner."""
+    os.makedirs(klasor, exist_ok=True)
+    simdi = simdi or int(time.time())
+    acik = depo.acik_kesinti_bilgisi()  # (ssid, süre) veya None
+    sayi = 0
+    for ssid, a in depo.ag_sayaclari().items():
+        acik_sn = acik[1] if acik and acik[0] == ssid else 0
+        veri = ozet(a, acik_sn)
+        veri = {
+            "ag": ssid,
+            "guncelleme": _zaman(simdi),
+            "puan_10_uzerinden": veri.pop("puan"),
+            **veri,
+            "ilk_gorulme": _zaman(a["ilk"]),
+            "son_gorulme": _zaman(a["son"]),
+            "kesintiler": [
+                {"baslangic": _zaman(k["bas"]),
+                 "bitis": _zaman(k["bit"]) if k["bit"] else "devam ediyor",
+                 "sure_sn": (k["bit"] or simdi) - k["bas"],
+                 "neden": NEDEN_ADI.get(k["neden"], k["neden"])}
+                for k in depo.kesintiler_ag(ssid, 200)],
+            "not": ("Puan 10'dan başlar; kesinti oranı, paket kaybı, ortalama gecikme, "
+                    "jitter ve Wi-Fi kopmaları puanı düşürür (puan_kirilimi). "
+                    "İzlenen süre 10 dakikadan azsa puan ön değerlendirmedir."),
+        }
+        yol = os.path.join(klasor, dosya_adi(ssid))
+        gecici = yol + ".tmp"
+        with open(gecici, "w", encoding="utf-8") as f:
+            json.dump(veri, f, ensure_ascii=False, indent=2)
+        os.replace(gecici, yol)
+        sayi += 1
+    return sayi

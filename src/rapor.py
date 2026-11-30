@@ -2,9 +2,11 @@
 import html
 import time
 
+import ag
 import tema
 
 NEDEN = {
+    "wifi": "Wi-Fi bağlantısı koptu (cihaz ağa bağlı değildi)",
     "internet": "İnternet servis sağlayıcısı (modem çalışıyor, internet yok)",
     "yerel": "Yerel ağ (modem/router veya Wi-Fi)",
     "bilinmiyor": "Belirlenemedi",
@@ -26,6 +28,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;font-size:11px;letter-spacing:.08em;color:#6b7686;padding:8px 10px;border-bottom:2px solid #e6eaf0}
 td{padding:10px;border-bottom:1px solid #eef1f5}
 tr:nth-child(even) td{background:#fafbfc}
+.puan{font-weight:600}.iyi{color:#059669}.uyari{color:#b45309}.kotu{color:#dc2626}
+.kirmizi td{color:#b91c1c}
 .bos{padding:26px;text-align:center;color:#6b7686;border:1px dashed #d5dbe4;border-radius:12px}
 .not{margin-top:30px;font-size:12px;color:#6b7686;line-height:1.6}
 @media print{body{background:#fff;padding:0}.sayfa{box-shadow:none;padding:0}}
@@ -57,13 +61,15 @@ def olustur(depo):
         suruyor = k["bit"] is None
         bit = simdi if suruyor else k["bit"]
         satirlar.append(
-            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+            '<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>' % (
+                ' class="kirmizi"' if k["neden"] == "wifi" else "",
+                html.escape(k.get("ag") or "—"),
                 _t(k["bas"]),
                 "devam ediyor" if suruyor else _t(bit),
                 html.escape(tema.sure_metni(bit - k["bas"])),
                 html.escape(NEDEN.get(k["neden"], NEDEN["bilinmiyor"]))))
     if satirlar:
-        tablo = ("<table><tr><th>BAŞLANGIÇ</th><th>BİTİŞ</th><th>SÜRE</th>"
+        tablo = ("<table><tr><th>AĞ</th><th>BAŞLANGIÇ</th><th>BİTİŞ</th><th>SÜRE</th>"
                  "<th>OLASI NEDEN</th></tr>" + "".join(satirlar) + "</table>")
     else:
         tablo = '<div class="bos">Bu dönemde kayıtlı kesinti yok.</div>'
@@ -71,6 +77,22 @@ def olustur(depo):
     def kutu(baslik, deger):
         return '<div class="kutu"><span>%s</span><b>%s</b></div>' % (
             html.escape(baslik), html.escape(deger))
+
+    ag_satir = []
+    acik_k = depo.acik_kesinti_bilgisi()
+    for ssid, a in sorted(depo.ag_sayaclari().items(), key=lambda x: -(x[1]["son"] or 0)):
+        o = ag.ozet(a, acik_k[1] if acik_k and acik_k[0] == ssid else 0)
+        ag_satir.append(
+            "<tr><td>%s</td><td class=\"puan %s\">%s / 10</td><td>%s</td><td>%s</td>"
+            "<td>%s</td><td>%s</td><td>%s</td></tr>" % (
+                html.escape(ssid), ag.puan_rengi_kodu(o["puan"]), tema.puan_metni(o["puan"]),
+                "—" if o["ortalama_ping_ms"] is None else "%.0f ms" % o["ortalama_ping_ms"],
+                "—" if o["jitter_ms"] is None else "%.1f ms" % o["jitter_ms"],
+                "%.2f sa (%%%.1f)" % (o["kopuk_saat"], o["kopuk_yuzde"]),
+                o["kesinti_sayisi"], o["wifi_kopma_sayisi"]))
+    ag_tablo = ("<h2>Ağlar</h2><table><tr><th>AĞ</th><th>PUAN</th><th>ORT. PING</th>"
+                "<th>JITTER</th><th>KOPUK SÜRE</th><th>KESİNTİ</th><th>WI-FI KOPMA</th></tr>"
+                + "".join(ag_satir) + "</table><br>") if ag_satir else ""
 
     ort = "—" if ozet["ort"] is None else "%.0f ms" % ozet["ort"]
     kayip = "—" if ozet["kayip"] is None else "%.1f %%" % ozet["kayip"]
@@ -83,7 +105,7 @@ def olustur(depo):
         + kutu("EN UZUN KESİNTİ", tema.sure_metni(en_uzun) if en_uzun else "Yok")
         + kutu("ORT. GECİKME", ort)
         + "</div>"
-        + "<h2>Kesintiler</h2>" + tablo
+        + ag_tablo + "<h2>Kesintiler</h2>" + tablo
         + '<div class="not">Ölçüm yöntemi: her 3 saniyede Cloudflare (1.1.1.1), Google (8.8.8.8) '
           "ve Quad9 (9.9.9.9) sunucularına TCP bağlantısı kurulur; üçü de yanıt vermezse ölçüm "
           "başarısız sayılır. Üst üste 3 başarısız ölçüm kesinti olarak kaydedilir. "

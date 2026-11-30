@@ -21,15 +21,16 @@ ESIK_YAVAS = 120  # ms
 
 DURUM_RENK = {
     "iyi": IYI, "yavas": UYARI, "kararsiz": UYARI,
-    "kesinti": KOTU, "yerel": KOTU, "duraklatildi": GRI, "olculuyor": GRI,
+    "kesinti": KOTU, "yerel": KOTU, "wifi": KOTU, "duraklatildi": GRI, "olculuyor": GRI,
 }
 DURUM_BASLIK = {
     "iyi": "Bağlantı iyi", "yavas": "Bağlantı yavaş", "kararsiz": "Kararsız",
-    "kesinti": "İnternet yok", "yerel": "Yerel ağ sorunu",
+    "kesinti": "İnternet yok", "yerel": "Yerel ağ sorunu", "wifi": "Wi-Fi bağlantısı koptu",
     "duraklatildi": "Duraklatıldı", "olculuyor": "Ölçülüyor",
 }
 NEDEN_ETIKET = {
     "internet": "İnternet bağlantısı koptu",
+    "wifi": "Wi-Fi bağlantısı koptu (ağa bağlı değil)",
     "yerel": "Yerel ağ kesildi (modem veya Wi-Fi)",
     "bilinmiyor": "Bağlantı koptu",
 }
@@ -42,6 +43,14 @@ def alfali(renk, alfa):
     c = QColor(renk)
     c.setAlpha(int(max(0, min(255, alfa))))
     return c
+
+
+def puan_rengi(p):
+    return IYI if p >= 8 else UYARI if p >= 5 else KOTU
+
+
+def puan_metni(p):
+    return f"{p:.1f}".replace(".0", "") if p < 10 else "10"
 
 
 def ms_rengi(ms):

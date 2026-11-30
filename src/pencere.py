@@ -9,9 +9,10 @@ from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon,
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QVBoxLayout,
                                QWidget)
 
+import ag
 import tema
 from tema import alfali, font
-from widgets import (Grafik, HedefListesi, Kart, KapatDugme, KesintiListesi,
+from widgets import (AgListesi, Grafik, HedefListesi, Kart, KapatDugme, KesintiListesi,
                      Logo, MetinDugme, Rozet, Segment)
 
 KAYDIRMA_QSS = """
@@ -108,8 +109,11 @@ class Pencere(QWidget):
         satir.setSpacing(8)
         self.rozet = Rozet()
         self.durum_et = etiket("Ölçülüyor", 15, tema.GRI, QFont.Weight.DemiBold)
+        self.ag_et = etiket("", 13, tema.SOLUK)
         satir.addWidget(self.rozet)
         satir.addWidget(self.durum_et)
+        satir.addSpacing(6)
+        satir.addWidget(self.ag_et)
         satir.addStretch()
         sol.addLayout(satir)
 
@@ -156,10 +160,12 @@ class Pencere(QWidget):
         kok.addLayout(kartlar)
         kok.addSpacing(18)
 
-        # kesintiler
+        # kesintiler / ağlar
         kb = QHBoxLayout()
         kb.setSpacing(10)
-        kb.addWidget(etiket("Kesintiler", 14, tema.METIN, QFont.Weight.DemiBold))
+        self.alt_segment = Segment(["Kesintiler", "Ağlar"], gen=88)
+        self.alt_segment.secildi.connect(self._alt_degisti)
+        kb.addWidget(self.alt_segment)
         self.kes_sayi = etiket("", 12, tema.SILIK)
         kb.addWidget(self.kes_sayi)
         kb.addStretch()
@@ -170,6 +176,14 @@ class Pencere(QWidget):
         kok.addSpacing(6)
 
         self.liste = KesintiListesi()
+        self.ag_liste = AgListesi()
+        self.alan = self._kaydirma(self.liste)
+        self.ag_alan = self._kaydirma(self.ag_liste)
+        self.ag_alan.hide()
+        kok.addWidget(self.alan)
+        kok.addWidget(self.ag_alan)
+
+    def _kaydirma(self, icerik):
         alan = QScrollArea()
         alan.setWidgetResizable(True)
         alan.setFrameShape(QScrollArea.Shape.NoFrame)
@@ -177,9 +191,14 @@ class Pencere(QWidget):
         alan.setStyleSheet(KAYDIRMA_QSS)
         alan.viewport().setAutoFillBackground(False)
         alan.viewport().setStyleSheet("background: transparent;")
-        alan.setWidget(self.liste)
+        alan.setWidget(icerik)
         alan.setFixedHeight(122)
-        kok.addWidget(alan)
+        return alan
+
+    def _alt_degisti(self, i):
+        self.alan.setVisible(i == 0)
+        self.ag_alan.setVisible(i == 1)
+        self.veri_yenile()
 
     # ------------------------------------------------------------ çizim
     def _golge_olustur(self):
@@ -325,9 +344,24 @@ class Pencere(QWidget):
                 self._sayi_anim.start()
         self.birim.setVisible(ms is not None)
         self.hedefler.ata(d.get("hedefler", []))
+        self._ag_etiketi(d)
         self._aciklama_yenile()
         if self.isVisible():
             self.veri_yenile()
+
+    def _ag_etiketi(self, d):
+        ag, puan = d.get("ag"), d.get("puan")
+        if d.get("wifi_yok"):
+            self.ag_et.setText("· Wi-Fi bağlı değil" + (f" (son ağ: {ag})" if ag else ""))
+            renk_ata(self.ag_et, tema.KOTU)
+        elif ag and puan is not None:
+            self.ag_et.setText(f"· {ag}  {tema.puan_metni(puan)}/10")
+            renk_ata(self.ag_et, tema.puan_rengi(puan))
+        elif ag:
+            self.ag_et.setText(f"· {ag}")
+            renk_ata(self.ag_et, tema.SOLUK)
+        else:
+            self.ag_et.setText("")
 
     def _sayi_adim(self, v):
         self._sayi_deger = float(v)
@@ -343,6 +377,7 @@ class Pencere(QWidget):
             "kararsiz": "Bazı ölçümler yanıtsız kaldı, izleniyor.",
             "kesinti": f"{sure} süredir internet erişimi yok.",
             "yerel": f"Modeme ulaşılamıyor · {sure}",
+            "wifi": f"Wi-Fi bağlantısı yok · {sure} süredir kopuk.",
             "duraklatildi": "Ölçüm duraklatıldı. Devam etmek için tepsi simgesine sağ tıkla.",
             "olculuyor": "İlk ölçüm yapılıyor…",
         }[tur]
@@ -386,3 +421,15 @@ class Pencere(QWidget):
 
         self.liste.ata(kesintiler)
         self.kes_sayi.setText(f"{len(kesintiler)} kayıt" if kesintiler else "")
+        self._ag_listesi_yenile()
+
+    def _ag_listesi_yenile(self):
+        aktif = self.depo.simdiki_ag
+        acik = self.depo.acik_kesinti_bilgisi()
+        satirlar = []
+        for ssid, a in self.depo.ag_sayaclari().items():
+            ac = acik[1] if acik and acik[0] == ssid else 0
+            satirlar.append({"ag": ssid, "ozet": ag.ozet(a, ac), "aktif": ssid == aktif,
+                             "son": a["son"] or 0})
+        satirlar.sort(key=lambda r: (not r["aktif"], -r["son"]))
+        self.ag_liste.ata(satirlar)

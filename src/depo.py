@@ -2,7 +2,11 @@
 import sqlite3
 import time
 
+from wifi import KABLOLU
+
 ESIK = 3          # üst üste bu kadar başarısız ölçüm = kesinti
+ESIK_WIFI = 2     # Wi-Fi bağlı değilken bu kadar ölçüm = "Wi-Fi koptu" kesintisi
+ARALIK = 3        # ilk ölçümün temsil ettiği süre (sn)
 BOSLUK = 30       # ölçümler arası bu kadar sn fazlaysa (uyku/duraklatma) sıfırla
 SAKLAMA_GUN = 30
 
@@ -14,21 +18,92 @@ class Depo:
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS olcum (
-                ts INTEGER NOT NULL, ms REAL, gw REAL);
+                ts INTEGER NOT NULL, ms REAL, gw REAL, ssid TEXT);
             CREATE INDEX IF NOT EXISTS ix_olcum_ts ON olcum(ts);
             CREATE TABLE IF NOT EXISTS kesinti (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                baslangic INTEGER NOT NULL, bitis INTEGER, neden TEXT);
+                baslangic INTEGER NOT NULL, bitis INTEGER, neden TEXT, ssid TEXT);
+            CREATE TABLE IF NOT EXISTS ag (
+                ssid TEXT PRIMARY KEY, ilk INTEGER, son INTEGER,
+                izlenen_sn REAL DEFAULT 0, n INTEGER DEFAULT 0, hata INTEGER DEFAULT 0,
+                ms_topl REAL DEFAULT 0, ms_n INTEGER DEFAULT 0, ms_max REAL,
+                jit_topl REAL DEFAULT 0, jit_n INTEGER DEFAULT 0,
+                gw_topl REAL DEFAULT 0, gw_n INTEGER DEFAULT 0,
+                kesinti_n INTEGER DEFAULT 0, wifi_kopma_n INTEGER DEFAULT 0,
+                kopuk_sn REAL DEFAULT 0, en_uzun_sn REAL DEFAULT 0);
         """)
-        # Uygulama kesinti sürerken kapandıysa kaydı son ölçümde kapat
-        self.db.execute(
-            "UPDATE kesinti SET bitis = max(baslangic, COALESCE("
-            "(SELECT MAX(ts) FROM olcum), baslangic)) WHERE bitis IS NULL")
+        # Eski sürümden gelen veritabanlarına ssid sütunu ekle
+        for tablo in ("olcum", "kesinti"):
+            sutunlar = [r[1] for r in self.db.execute(f"PRAGMA table_info({tablo})")]
+            if "ssid" not in sutunlar:
+                self.db.execute(f"ALTER TABLE {tablo} ADD COLUMN ssid TEXT")
         self.db.commit()
+        self._ag = {}
+        self._ag_yukle()
         self._acik = None
         self._bekleyen = []
         self._son_ts = None
         self._sessiz = 0
+        self._son_ag = None      # son bilinen Wi-Fi adı (kopmalar bu ağa yazılır)
+        self.simdiki_ag = None   # arayüz için: şu an ölçümün yazıldığı ağ
+        self._onceki_ms = None
+        self._onceki_ag = None
+        # Uygulama kesinti sürerken kapandıysa kaydı son ölçümde kapat
+        son = self.db.execute("SELECT MAX(ts) FROM olcum").fetchone()[0]
+        for kid, bas, neden, ssid in self.db.execute(
+                "SELECT id, baslangic, neden, ssid FROM kesinti "
+                "WHERE bitis IS NULL").fetchall():
+            bit = max(bas, son or bas)
+            self.db.execute("UPDATE kesinti SET bitis=? WHERE id=?", (bit, kid))
+            self._bitir(bit - bas, neden, ssid)
+        self.db.commit()
+
+    # ------------------------------------------------------------ ağ sayaçları
+    _SAYAC_ALANLARI = ("ssid", "ilk", "son", "izlenen_sn", "n", "hata", "ms_topl",
+                       "ms_n", "ms_max", "jit_topl", "jit_n", "gw_topl", "gw_n",
+                       "kesinti_n", "wifi_kopma_n", "kopuk_sn", "en_uzun_sn")
+
+    def _ag_yukle(self):
+        for satir in self.db.execute(
+                "SELECT %s FROM ag" % ",".join(self._SAYAC_ALANLARI)):
+            self._ag[satir[0]] = dict(zip(self._SAYAC_ALANLARI, satir))
+
+    def _sayac(self, ssid, ts):
+        c = self._ag.get(ssid)
+        if c is None:
+            c = dict.fromkeys(self._SAYAC_ALANLARI, 0)
+            c.update(ssid=ssid, ilk=ts, son=ts, ms_max=None)
+            self._ag[ssid] = c
+        return c
+
+    def _sayac_yaz(self, c):
+        self.db.execute(
+            "INSERT OR REPLACE INTO ag (%s) VALUES (%s)" % (
+                ",".join(self._SAYAC_ALANLARI),
+                ",".join("?" * len(self._SAYAC_ALANLARI))),
+            [c[k] for k in self._SAYAC_ALANLARI])
+
+    def _bitir(self, sure, neden, ssid):
+        """Kapanan bir kesintiyi ağın birikimli sayaçlarına işler."""
+        if ssid is None:
+            return
+        c = self._sayac(ssid, int(time.time()))
+        sure = max(0, sure)
+        c["kesinti_n"] += 1
+        c["kopuk_sn"] += sure
+        c["en_uzun_sn"] = max(c["en_uzun_sn"], sure)
+        if neden == "wifi":
+            c["wifi_kopma_n"] += 1
+        self._sayac_yaz(c)
+
+    def _ag_belirle(self, ssid, wifi_var, ms):
+        """Ölçümün hangi ağa yazılacağı. Wi-Fi koptuysa son bilinen Wi-Fi'ye."""
+        if ssid:
+            self._son_ag = ssid
+            return ssid
+        if ms is not None or not wifi_var:
+            return KABLOLU            # Wi-Fi yok ama internet var / hiç Wi-Fi adaptörü yok
+        return self._son_ag           # Wi-Fi koptu: kopma o ağın hanesine yazılır
 
     # ------------------------------------------------------------ yazma
     def ekle(self, o):
@@ -37,8 +112,16 @@ class Depo:
         olaylar = []
         if self._son_ts is not None and ts - self._son_ts > BOSLUK:
             self.kes()
+        dt = ARALIK if self._son_ts is None else ts - self._son_ts
         self._son_ts = ts
-        self.db.execute("INSERT INTO olcum VALUES (?,?,?)", (ts, ms, o["gw"]))
+
+        ssid, wifi_var = o.get("ssid"), o.get("wifi_var", False)
+        o["wifi_kopuk"] = bool(wifi_var and not ssid and ms is None)
+        ag = self._ag_belirle(ssid, wifi_var, ms)
+        o["ag"] = ag
+        self.simdiki_ag = ag
+        self.db.execute("INSERT INTO olcum VALUES (?,?,?,?)", (ts, ms, o["gw"], ag))
+        self._ag_olcum(ag, ts, dt, ms, o["gw"])
 
         if self._sessiz > 0:
             self._sessiz -= 1
@@ -48,18 +131,27 @@ class Depo:
 
         if ms is None:
             self._bekleyen.append(o)
-            if self._acik is None and len(self._bekleyen) >= ESIK:
+            n = len(self._bekleyen)
+            wifi_hepsi = all(b["wifi_kopuk"] for b in self._bekleyen)
+            if self._acik is None and (n >= ESIK or (n >= ESIK_WIFI and wifi_hepsi)):
                 self._acik = {"id": None, "baslangic": self._bekleyen[0]["zaman"],
-                              "toplam": 0, "yerel": 0, "bilinen": 0}
+                              "ssid": self._bekleyen[0]["ag"],
+                              "toplam": 0, "yerel": 0, "bilinen": 0, "wifi": 0}
                 for b in self._bekleyen:
                     self._say(b)
                 cur = self.db.execute(
-                    "INSERT INTO kesinti (baslangic, bitis, neden) VALUES (?,NULL,?)",
-                    (self._acik["baslangic"], self._neden()))
+                    "INSERT INTO kesinti (baslangic, bitis, neden, ssid) "
+                    "VALUES (?,NULL,?,?)",
+                    (self._acik["baslangic"], self._neden(), self._acik["ssid"]))
                 self._acik["id"] = cur.lastrowid
-                olaylar.append(("basladi", {"baslangic": self._acik["baslangic"]}))
+                olaylar.append(("basladi", {"baslangic": self._acik["baslangic"],
+                                            "neden": self._neden()}))
             elif self._acik is not None:
                 self._say(o)
+                if self._acik["ssid"] is None and ag is not None:
+                    self._acik["ssid"] = ag
+                    self.db.execute("UPDATE kesinti SET ssid=? WHERE id=?",
+                                    (ag, self._acik["id"]))
                 self.db.execute("UPDATE kesinti SET neden=? WHERE id=?",
                                 (self._neden(), self._acik["id"]))
         else:
@@ -68,15 +160,42 @@ class Depo:
                 neden = self._neden()
                 self.db.execute("UPDATE kesinti SET bitis=?, neden=? WHERE id=?",
                                 (ts, neden, self._acik["id"]))
-                olaylar.append(("bitti", {"sure": sure, "neden": neden}))
+                self._bitir(sure, neden, self._acik["ssid"])
+                olaylar.append(("bitti", {"sure": sure, "neden": neden,
+                                          "ssid": self._acik["ssid"]}))
                 self._acik = None
             self._bekleyen.clear()
         self.db.commit()
         return olaylar
 
+    def _ag_olcum(self, ag, ts, dt, ms, gw):
+        """Ölçümü ağın birikimli sayaçlarına ekler (ortalama, jitter, kayıp...)."""
+        if ag is None:
+            return
+        c = self._sayac(ag, ts)
+        c["son"] = ts
+        c["izlenen_sn"] += min(dt, BOSLUK)
+        c["n"] += 1
+        if ms is None:
+            c["hata"] += 1
+        else:
+            c["ms_topl"] += ms
+            c["ms_n"] += 1
+            c["ms_max"] = ms if c["ms_max"] is None else max(c["ms_max"], ms)
+            if self._onceki_ms is not None and self._onceki_ag == ag:
+                c["jit_topl"] += abs(ms - self._onceki_ms)
+                c["jit_n"] += 1
+            self._onceki_ms, self._onceki_ag = ms, ag
+        if gw is not None:
+            c["gw_topl"] += gw
+            c["gw_n"] += 1
+        self._sayac_yaz(c)
+
     def _say(self, o):
         a = self._acik
         a["toplam"] += 1
+        if o.get("wifi_kopuk"):
+            a["wifi"] += 1
         if o["gw_var"]:
             a["bilinen"] += 1
             if o["gw"] is None:
@@ -84,7 +203,11 @@ class Depo:
 
     def _neden(self):
         a = self._acik
-        if a is None or a["bilinen"] == 0:
+        if a is None:
+            return "bilinmiyor"
+        if a["wifi"] > 0 and a["wifi"] * 2 >= a["toplam"]:
+            return "wifi"          # cihaz Wi-Fi ağına bağlı değildi
+        if a["bilinen"] == 0:
             return "bilinmiyor"
         return "yerel" if a["yerel"] * 2 >= a["bilinen"] else "internet"
 
@@ -92,11 +215,14 @@ class Depo:
         """Duraklatma / uyku / çıkış: açık kesintiyi son ölçümde kapatır."""
         if self._acik is not None:
             bitis = max(self._son_ts or 0, self._acik["baslangic"])
+            neden = self._neden()
             self.db.execute("UPDATE kesinti SET bitis=?, neden=? WHERE id=?",
-                            (bitis, self._neden(), self._acik["id"]))
+                            (bitis, neden, self._acik["id"]))
+            self._bitir(bitis - self._acik["baslangic"], neden, self._acik["ssid"])
             self._acik = None
         self._bekleyen.clear()
         self._son_ts = None
+        self._onceki_ms = None
         self._sessiz = 3
         self.db.commit()
 
@@ -156,10 +282,28 @@ class Depo:
 
     def kesintiler(self, limit=100):
         satirlar = self.db.execute(
-            "SELECT baslangic, bitis, neden FROM kesinti "
+            "SELECT baslangic, bitis, neden, ssid FROM kesinti "
             "ORDER BY baslangic DESC LIMIT ?", (limit,)).fetchall()
-        return [{"bas": b, "bit": e, "neden": n or "bilinmiyor"}
-                for b, e, n in satirlar]
+        return [{"bas": b, "bit": e, "neden": n or "bilinmiyor", "ag": a}
+                for b, e, n, a in satirlar]
+
+    def kesintiler_ag(self, ssid, limit=200):
+        satirlar = self.db.execute(
+            "SELECT baslangic, bitis, neden FROM kesinti WHERE ssid = ? "
+            "ORDER BY baslangic DESC LIMIT ?", (ssid, limit)).fetchall()
+        return [{"bas": b, "bit": e, "neden": n or "bilinmiyor"} for b, e, n in satirlar]
+
+    # ------------------------------------------------------------ ağlar
+    def ag_sayaclari(self):
+        """{ssid: sayaç sözlüğü} - birikimli, 30 günlük temizlikten etkilenmez."""
+        return {k: dict(v) for k, v in self._ag.items()}
+
+    def acik_kesinti_bilgisi(self):
+        """Süren kesinti varsa (ağ, şimdiye kadarki süre sn), yoksa None."""
+        if self._acik is None:
+            return None
+        return (self._acik["ssid"],
+                max(0, (self._son_ts or self._acik["baslangic"]) - self._acik["baslangic"]))
 
     def ozet(self):
         ilk, son, n, ort, hata = self.db.execute(

@@ -1,4 +1,5 @@
 """Platform yardımcıları (Windows/Linux): veri klasörü, otomatik başlatma, tek kopya."""
+import json
 import os
 import sys
 
@@ -49,6 +50,45 @@ def veri_klasoru():
     yol = os.path.join(taban, "Pinger")
     os.makedirs(yol, exist_ok=True)
     return yol
+
+
+def exe_yolu():
+    """Çalışan uygulamanın (derlenmişse exe/ikili dosya) tam yolu."""
+    if _derlenmis_mi():
+        try:
+            yol = __compiled__.original_argv0  # noqa: F821
+        except Exception:
+            yol = None
+        return os.path.abspath(yol or sys.argv[0])
+    return os.path.abspath(sys.argv[0])
+
+
+def derlenmis_mi():
+    return _derlenmis_mi()
+
+
+# ------------------------------------------------------------ ayarlar (JSON)
+def _ayar_yolu():
+    return os.path.join(veri_klasoru(), "ayarlar.json")
+
+
+def ayar_oku():
+    try:
+        with open(_ayar_yolu(), encoding="utf-8") as f:
+            veri = json.load(f)
+        return veri if isinstance(veri, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def ayar_yaz(**degerler):
+    veri = ayar_oku()
+    veri.update(degerler)
+    try:
+        with open(_ayar_yolu(), "w", encoding="utf-8") as f:
+            json.dump(veri, f, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
 
 
 def _derlenmis_mi():

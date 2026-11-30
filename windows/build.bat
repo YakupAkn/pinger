@@ -18,6 +18,8 @@ if %errorlevel%==0 (
     set "PY=python"
 )
 
+for /f %%v in ('%PY% -c "import surum;print(surum.SURUM)"') do set "SURUM=%%v"
+echo Surum: %SURUM%
 echo [1/2] Paketler kontrol ediliyor...
 %PY% -m pip install --upgrade nuitka ordered-set zstandard PySide6
 if errorlevel 1 goto :hata
@@ -36,8 +38,8 @@ if exist "..\dist\windows" rmdir /s /q "..\dist\windows"
     --company-name=Pinger ^
     --product-name=Pinger ^
     --file-description="Pinger - ag gecikme ve kesinti izleyici" ^
-    --file-version=1.0.0.0 ^
-    --product-version=1.0.0.0 ^
+    --file-version=%SURUM%.0 ^
+    --product-version=%SURUM%.0 ^
     main.py
 if errorlevel 1 goto :hata
 echo  Tamam: dist\windows\pinger.exe
@@ -51,7 +53,7 @@ for %%P in ("%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" "%ProgramFiles%\Inno Set
 if defined ISCC (
     echo [+] Kurulum dosyasi olusturuluyor...
     cd /d "%~dp0"
-    "%ISCC%" setup.iss
+    "%ISCC%" /DAppSurum=%SURUM% setup.iss
     if errorlevel 1 goto :hata
     echo  Tamam: dist\pinger-setup.exe
 ) else (

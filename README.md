@@ -11,3 +11,35 @@ portable/   portable.bat -> dist\pinger-portable-windows.zip
             tutulur, kayit defterine/sisteme dokunulmaz.
 
 Kaynaktan calistirmak icin: pip install PySide6 ; python src/main.py   (portable icin: --portable)
+
+Ag (Wi-Fi) takibi
+-----------------
+- Olcumler bagli Wi-Fi adina (SSID) gore siniflanir. Wi-Fi yokken ama internet varsa "Kablolu (Wi-Fi disi)" sayilir.
+- Cihaz Wi-Fi'ye bagli degilken (ve internet yokken) 2 olcum (~6 sn) sonra "Wi-Fi baglantisi koptu"
+  kesintisi kirmizi olarak kaydedilir; kopma son bagli olunan aga yazilir.
+- Her ag icin <veri-klasoru>/aglar/<ag-adi>.json dosyasi tutulur: kopuk saat, ortalama ping, en yuksek ping,
+  jitter, paket kaybi, kesinti ve Wi-Fi kopma sayisi, son kesintiler ve 10 uzerinden puan.
+  Sayaclar birikimlidir (30 gunluk ham olcum temizligi bunlari silmez).
+- Puan her ag icin 10'dan baslar: kesinti orani (-4), paket kaybi (-2), ortalama ping (-1.5),
+  jitter (-1.5), Wi-Fi kopma sikligi (-1). Oranlar en az 1 saatlik izlemeye gore hesaplanir;
+  10 dakikadan az izlenen aglarin puani "on degerlendirme"dir.
+- Arayuzde alttaki "Kesintiler / Aglar" sekmesinden ag puanlari gorulur; tepsi menusunde "Ag dosyalarini ac" vardir.
+
+Guncelleme
+----------
+- Pinger acilistan 15 sn sonra ve sonra her 6 saatte GitHub'daki en son release'i kontrol eder
+  (src/surum.py'deki SURUM ile karsilastirir; yalnizca GitHub'a istek atar, baska veri gondermez).
+- Yeni surum varsa tepsi bildirimi gelir ve surum aciklamasi (release notlari) penceresi acilir:
+  "Guncelle" ya da "Daha sonra hatirlat" (24 saat sonra tekrar sorar). Tepsi menusunde
+  "Guncelleme var" ve "Guncellemeleri denetle" girdileri vardir.
+- Guncelle: Windows kurulumunda pinger-setup.exe sessizce calistirilir ve Pinger tepside yeniden baslar;
+  Windows portable ve Linux'ta ikili dosya degistirilip yeniden baslatilir. Indirilen dosyanin SHA-256 degeri
+  release'in "digest" bilgisiyle dogrulanir. Kaynaktan calistirirken sadece release sayfasi acilir.
+- Yeni surum yayinlamak icin: git tag v1.1.0 && git push --tags  (build.yml surumu etiketten alir,
+  release notlarini otomatik uretir ve pinger-setup.exe dahil dosyalari ekler).
+
+Release cikarma
+---------------
+PowerShell'de depo klasorunden: .\release.ps1 -Mesaj "aciklama"
+(son release/etiketin bir ustunu hesaplar, src\surum.py'yi gunceller, commit + push + tag + push tag yapar;
+-Artis minor|major, -Surum 2.0.0 ve -Evet [onay sorma] secenekleri vardir)

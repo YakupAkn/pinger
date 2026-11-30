@@ -1,6 +1,9 @@
 ; Pinger kurulum betigi (Inno Setup 6) - once build.bat ile dist\windows\pinger.exe uretilmeli
 #define AppAdi "Pinger"
-#define AppSurum "1.0.0"
+; Surum disaridan verilir: ISCC /DAppSurum=1.2.3 (build.bat ve build.yml bunu yapar)
+#ifndef AppSurum
+  #define AppSurum "1.0.0"
+#endif
 #define AppExe "pinger.exe"
 
 [Setup]
@@ -42,9 +45,17 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Pinger'ı şimdi çalıştır"; Flags: nowait postinstall skipifsilent
+; Uygulama içi güncelleme sessiz kurulumla gelir (/GUNCELLEME=1): kurulumdan sonra tepside yeniden başlat
+Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Flags: nowait runasoriginaluser; Check: GuncellemeMi
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "PingerKapat"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Pinger"
+
+[Code]
+function GuncellemeMi: Boolean;
+begin
+  Result := ExpandConstant('{param:GUNCELLEME|0}') = '1';
+end;

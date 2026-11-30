@@ -8,11 +8,13 @@ from PySide6.QtCore import QPointF, QStandardPaths, Qt, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
 
+import ag
 import rapor
 import sistem
 import tema
 from depo import Depo
 from olcum import HEDEFLER, Olcucu
+from guncelle_ui import GuncellemeYoneticisi
 from pencere import Pencere
 
 MENU_QSS = """
@@ -45,12 +47,16 @@ class Uygulama:
     def __init__(self, tray_modu, tray_var=True):
         self.depo = Depo(os.path.join(sistem.veri_klasoru(), "pinger.db"))
         self.depo.temizle()
+        self.ag_klasoru = os.path.join(sistem.veri_klasoru(), "aglar")
+        self._ag_yazdi = 0.0
+        self._ag_yazilan = None
         self.pencere = Pencere(self.depo)
         self.pencere.rapor_istendi.connect(self.rapor_kaydet)
         self.pencere.tray_yok = not tray_var
         self.pencere.cikis_istendi.connect(self.cik)
         self.duraklatildi = False
-        self.durum = {"tur": "olculuyor", "ms": None, "hedefler": [], "kesinti_bas": None}
+        self.durum = {"tur": "olculuyor", "ms": None, "hedefler": [], "kesinti_bas": None,
+                      "ag": None, "puan": None}
         self._ikonlar = {t: tepsi_ikonu(r) for t, r in tema.DURUM_RENK.items()}
 
         self.tray = QSystemTrayIcon(self._ikonlar["olculuyor"])
@@ -64,6 +70,9 @@ class Uygulama:
         self.a_ac = self._eylem("Pinger'ı aç", self.pencere.goster)
         self.a_dur = self._eylem("Duraklat", self.duraklat_degistir)
         self._eylem("Raporu dışa aktar…", self.rapor_kaydet)
+        self._eylem("Ağ dosyalarını aç", self.ag_klasorunu_ac)
+        self.a_guncelleme = self._eylem("Güncelleme var", lambda: None)
+        self._eylem("Güncellemeleri denetle", lambda: self.guncelleme.kontrol(elle=True))
         self.a_basla = self._eylem("Windows başlangıcına ekle", self.baslangic_degistir)
         self.menu.addSeparator()
         self._eylem("Çıkış", self.cik)
@@ -72,6 +81,7 @@ class Uygulama:
         self.tray.activated.connect(self._tepsi_tikla)
         self.tray.show()
 
+        self.guncelleme = GuncellemeYoneticisi(self.tray, self.a_guncelleme, self.cik)
         self._sunucu = sistem.sunucu_baslat(self.pencere.goster)
         self._durum_uygula()
 
@@ -102,20 +112,50 @@ class Uygulama:
         if ms is not None:
             tur = "iyi" if ms < tema.ESIK_YAVAS else "yavas"
         elif self.depo.acik_baslangic() is not None:
-            tur = "yerel" if self.depo.acik_neden() == "yerel" else "kesinti"
+            neden = self.depo.acik_neden()
+            tur = neden if neden in ("yerel", "wifi") else "kesinti"
         else:
             tur = "kararsiz"
         h = [("Ağ geçidi", o["gw"], "normal" if o["gw_var"] else "bilinmiyor")]
         h += [(ad, o["hedefler"].get(ad), "normal") for ad, _, _ in HEDEFLER]
         self.durum = {"tur": tur, "ms": ms, "hedefler": h,
-                      "kesinti_bas": self.depo.acik_baslangic()}
+                      "kesinti_bas": self.depo.acik_baslangic(),
+                      "ag": o["ag"], "wifi_yok": bool(o.get("wifi_kopuk")),
+                      "puan": self._ag_puani(o["ag"])}
         self._durum_uygula()
+        self._ag_dosyalarini_yaz(o["ag"])
         for ad, veri in olaylar:
-            if ad == "bitti":
+            if ad == "basladi" and veri["neden"] == "wifi":
                 self.tray.showMessage(
-                    "Bağlantı geri geldi",
+                    "Wi-Fi bağlantısı koptu",
+                    "Cihaz bir Wi-Fi ağına bağlı değil.",
+                    QSystemTrayIcon.MessageIcon.Warning, 6000)
+            elif ad == "bitti":
+                baslik = ("Wi-Fi geri geldi" if veri["neden"] == "wifi"
+                          else "Bağlantı geri geldi")
+                self.tray.showMessage(
+                    baslik,
                     f"Kesinti {tema.sure_metni(veri['sure'])} sürdü.",
                     QSystemTrayIcon.MessageIcon.Information, 6000)
+
+    def _ag_puani(self, ssid):
+        a = self.depo.ag_sayaclari().get(ssid) if ssid else None
+        return ag.ozet(a)["puan"] if a else None
+
+    def _ag_dosyalarini_yaz(self, ssid, zorla=False):
+        """Ağ dosyalarını en fazla 30 sn'de bir (ağ değişince hemen) günceller."""
+        simdi = time.monotonic()
+        if not zorla and ssid == self._ag_yazilan and simdi - self._ag_yazdi < 30:
+            return
+        self._ag_yazdi, self._ag_yazilan = simdi, ssid
+        try:
+            ag.yaz(self.ag_klasoru, self.depo)
+        except OSError:
+            pass
+
+    def ag_klasorunu_ac(self):
+        self._ag_dosyalarini_yaz(self.depo.simdiki_ag, zorla=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.ag_klasoru))
 
     def _durum_uygula(self):
         d = self.durum
@@ -140,7 +180,8 @@ class Uygulama:
         self.olcucu.duraklat(self.duraklatildi)
         self.depo.kes()
         self.durum = {"tur": "duraklatildi" if self.duraklatildi else "olculuyor",
-                      "ms": None, "hedefler": [], "kesinti_bas": None}
+                      "ms": None, "hedefler": [], "kesinti_bas": None,
+                      "ag": None, "puan": None}
         if self.duraklatildi:
             self.durum["hedefler"] = [(a, None, "pasif") for a in
                                       ("Ağ geçidi", *[h[0] for h in HEDEFLER])]
@@ -172,6 +213,7 @@ class Uygulama:
         self.olcucu.durdur()
         self.olcucu.wait(4000)
         self.depo.kes()
+        self._ag_dosyalarini_yaz(self.depo.simdiki_ag, zorla=True)
         self.depo.kapat()
         self.tray.hide()
         QApplication.quit()
