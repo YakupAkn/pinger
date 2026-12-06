@@ -140,7 +140,11 @@ class Uygulama:
 
     def _ag_puani(self, ssid):
         a = self.depo.ag_sayaclari().get(ssid) if ssid else None
-        return ag.ozet(a)["puan"] if a else None
+        if not a:
+            return None
+        acik = self.depo.acik_kesinti_bilgisi()
+        acik_sn = acik[1] if acik and acik[0] == ssid else 0
+        return ag.ozet(a, acik_sn)["puan"]
 
     def _ag_dosyalarini_yaz(self, ssid, zorla=False):
         """Ağ dosyalarını en fazla 30 sn'de bir (ağ değişince hemen) günceller."""

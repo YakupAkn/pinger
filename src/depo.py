@@ -9,6 +9,8 @@ ESIK_WIFI = 2     # Wi-Fi bağlı değilken bu kadar ölçüm = "Wi-Fi koptu" ke
 ARALIK = 3        # ilk ölçümün temsil ettiği süre (sn)
 BOSLUK = 30       # ölçümler arası bu kadar sn fazlaysa (uyku/duraklatma) sıfırla
 SAKLAMA_GUN = 30
+PUAN_PENCERE_SN = 24 * 3600   # puan son 24 saati değerlendirir; eski kesintiler puanı kalıcı düşürmez
+_PENCERE_ONBELLEK_SN = 60     # pencere sayaçları en fazla dakikada bir yeniden hesaplanır
 
 
 class Depo:
@@ -48,6 +50,8 @@ class Depo:
         self.simdiki_ag = None   # arayüz için: şu an ölçümün yazıldığı ağ
         self._onceki_ms = None
         self._onceki_ag = None
+        self._pencere = None
+        self._pencere_son = 0
         # Uygulama kesinti sürerken kapandıysa kaydı son ölçümde kapat
         son = self.db.execute("SELECT MAX(ts) FROM olcum").fetchone()[0]
         for kid, bas, neden, ssid in self.db.execute(
@@ -294,9 +298,83 @@ class Depo:
         return [{"bas": b, "bit": e, "neden": n or "bilinmiyor"} for b, e, n in satirlar]
 
     # ------------------------------------------------------------ ağlar
+    def _pencere_sayaclari(self):
+        """Son PUAN_PENCERE_SN saniyenin ağ başına sayaçları (puanlama için).
+
+        Birikimli sayaçlar hiç sıfırlanmadığı için eski bir kesinti puanı sonsuza
+        kadar aşağıda tutuyordu. Puan artık yalnızca son 24 saati değerlendirir;
+        bağlantı düzeldikçe puan da yükselir.
+        """
+        simdi = int(time.time())
+        if (self._pencere is not None and simdi >= self._pencere_son
+                and simdi - self._pencere_son < _PENCERE_ONBELLEK_SN):
+            return self._pencere
+        t0 = simdi - PUAN_PENCERE_SN
+        p = {}
+
+        def kayit(ssid):
+            if ssid is None:
+                return None
+            c = p.get(ssid)
+            if c is None:
+                c = dict.fromkeys(self._SAYAC_ALANLARI, 0)
+                c.update(ssid=ssid, ilk=t0, son=simdi, ms_max=None)
+                p[ssid] = c
+            return c
+
+        for ssid, n, n_ms, hata, ort, ms_max, gw_ort, gw_n in self.db.execute(
+                "SELECT ssid, COUNT(*), COUNT(ms), COALESCE(SUM(ms IS NULL),0), "
+                "AVG(ms), MAX(ms), AVG(gw), COUNT(gw) FROM olcum "
+                "WHERE ts > ? GROUP BY ssid", (t0,)):
+            c = kayit(ssid)
+            if c is None:
+                continue
+            c["n"] = n
+            c["hata"] = hata
+            c["ms_n"] = n_ms
+            c["ms_topl"] = (ort or 0.0) * n_ms
+            c["ms_max"] = ms_max
+            c["gw_n"] = gw_n
+            c["gw_topl"] = (gw_ort or 0.0) * gw_n
+            c["izlenen_sn"] = n * ARALIK
+
+        for ssid, jit in self.db.execute(
+                "SELECT ssid, AVG(fark) FROM ("
+                "  SELECT ssid, ABS(ms - LAG(ms) OVER (PARTITION BY ssid ORDER BY ts)) AS fark"
+                "  FROM olcum WHERE ts > ? AND ms IS NOT NULL"
+                ") WHERE fark IS NOT NULL GROUP BY ssid", (t0,)):
+            c = kayit(ssid)
+            if c is not None and jit is not None:
+                c["jit_topl"] = jit
+                c["jit_n"] = 1
+
+        for ssid, adet, wifi, kopuk, en_uzun in self.db.execute(
+                "SELECT ssid, COUNT(*), COALESCE(SUM(neden = 'wifi'),0), "
+                "SUM(MIN(bitis, ?) - MAX(baslangic, ?)), "
+                "MAX(MIN(bitis, ?) - MAX(baslangic, ?)) "
+                "FROM kesinti WHERE ssid IS NOT NULL AND bitis IS NOT NULL "
+                "AND baslangic < ? AND bitis > ? GROUP BY ssid",
+                (simdi, t0, simdi, t0, simdi, t0)):
+            c = kayit(ssid)
+            if c is None:
+                continue
+            c["kesinti_n"] = adet
+            c["wifi_kopma_n"] = wifi
+            c["kopuk_sn"] = kopuk or 0.0
+            c["en_uzun_sn"] = en_uzun or 0.0
+
+        self._pencere, self._pencere_son = p, simdi
+        return p
+
     def ag_sayaclari(self):
-        """{ssid: sayaç sözlüğü} - birikimli, 30 günlük temizlikten etkilenmez."""
-        return {k: dict(v) for k, v in self._ag.items()}
+        """{ssid: sayaç sözlüğü}. 'pencere' alanı son 24 saatin sayaçlarıdır."""
+        pencere = self._pencere_sayaclari()
+        sonuc = {}
+        for k, v in self._ag.items():
+            c = dict(v)
+            c["pencere"] = pencere.get(k)
+            sonuc[k] = c
+        return sonuc
 
     def acik_kesinti_bilgisi(self):
         """Süren kesinti varsa (ağ, şimdiye kadarki süre sn), yoksa None."""

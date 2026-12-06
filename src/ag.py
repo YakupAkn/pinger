@@ -1,8 +1,9 @@
 """Ağ bazlı özet: 10 üzerinden puan ve her ağ için ayrı JSON dosyası.
 
 Her ağ 10 puanla başlar; kesinti, paket kaybı, gecikme, dalgalanma (jitter) ve
-Wi-Fi kopmaları puanı düşürür. Tüm sayaçlar Depo'daki 'ag' tablosunda
-birikimli tutulur (30 günlük ham ölçüm temizliğinden etkilenmez).
+Wi-Fi kopmaları puanı düşürür. Puan son 24 saati değerlendirir; bağlantı
+düzeldikçe puan da yükselir. Tüm sayaçlar Depo'daki 'ag' tablosunda birikimli
+tutulur (30 günlük ham ölçüm temizliğinden etkilenmez).
 """
 import hashlib
 import json
@@ -31,20 +32,23 @@ def _sinirla(x, ust):
 def ozet(a, simdi_acik_sn=0):
     """Sayaç sözlüğünden (Depo.ag_sayaclari) okunabilir özet + puan üretir.
 
+    Puan son 24 saatin sayaçlarıyla hesaplanır; böylece düzelen bir bağlantının
+    puanı eski kesintiler yüzünden takılı kalmaz.
     simdi_acik_sn: şu an süren kesintinin henüz sayaca eklenmemiş süresi.
     """
-    izlenen = a["izlenen_sn"]
-    kopuk = a["kopuk_sn"] + max(0, simdi_acik_sn)
+    p = a.get("pencere") or a
+    izlenen = p["izlenen_sn"]
+    kopuk = p["kopuk_sn"] + max(0, simdi_acik_sn)
     kopuk = min(kopuk, izlenen) if izlenen else kopuk
-    ort = a["ms_topl"] / a["ms_n"] if a["ms_n"] else None
-    jit = a["jit_topl"] / a["jit_n"] if a["jit_n"] else None
-    gw = a["gw_topl"] / a["gw_n"] if a["gw_n"] else None
-    kayip = a["hata"] / a["n"] * 100.0 if a["n"] else None
+    ort = p["ms_topl"] / p["ms_n"] if p["ms_n"] else None
+    jit = p["jit_topl"] / p["jit_n"] if p["jit_n"] else None
+    gw = p["gw_topl"] / p["gw_n"] if p["gw_n"] else None
+    kayip = p["hata"] / p["n"] * 100.0 if p["n"] else None
     kopuk_yuzde = kopuk / izlenen * 100.0 if izlenen else 0.0
     gun = izlenen / 86400.0
 
     kopuk_puan = kopuk / max(izlenen, TABAN_SN) * 100.0
-    kayip_puan = a["hata"] / max(a["n"], TABAN_SN / 3.0) * 100.0
+    kayip_puan = p["hata"] / max(p["n"], TABAN_SN / 3.0) * 100.0
     ceza = {
         # %1 kopuk = 0,8 puan; %5 ve üstü = 4 puan
         "kesinti": _sinirla(kopuk_puan * 0.8, AGIRLIK["kesinti"]),
@@ -55,7 +59,7 @@ def ozet(a, simdi_acik_sn=0):
         # 5 ms'ye kadar ceza yok, 50 ms'de tam ceza
         "jitter": _sinirla(((jit or 0.0) - 5.0) / 45.0 * AGIRLIK["jitter"], AGIRLIK["jitter"]),
         # günde 4 Wi-Fi kopması = 1 puan (izlenen süre 1 günden kısaysa 1 gün sayılır)
-        "wifi": _sinirla(a["wifi_kopma_n"] / max(gun, 1.0) * 0.25, AGIRLIK["wifi"]),
+        "wifi": _sinirla(p["wifi_kopma_n"] / max(gun, 1.0) * 0.25, AGIRLIK["wifi"]),
     }
     puan = round(max(0.0, 10.0 - sum(ceza.values())), 1)
     return {
@@ -64,15 +68,15 @@ def ozet(a, simdi_acik_sn=0):
         "izlenen_saat": round(izlenen / 3600.0, 2),
         "kopuk_saat": round(kopuk / 3600.0, 2),
         "kopuk_yuzde": round(kopuk_yuzde, 2),
-        "kesinti_sayisi": a["kesinti_n"],
-        "wifi_kopma_sayisi": a["wifi_kopma_n"],
-        "en_uzun_kesinti_sn": a["en_uzun_sn"],
+        "kesinti_sayisi": p["kesinti_n"],
+        "wifi_kopma_sayisi": p["wifi_kopma_n"],
+        "en_uzun_kesinti_sn": p["en_uzun_sn"],
         "ortalama_ping_ms": None if ort is None else round(ort, 1),
-        "en_yuksek_ping_ms": None if a["ms_max"] is None else round(a["ms_max"], 1),
+        "en_yuksek_ping_ms": None if p["ms_max"] is None else round(p["ms_max"], 1),
         "jitter_ms": None if jit is None else round(jit, 1),
         "ag_gecidi_ort_ms": None if gw is None else round(gw, 1),
         "paket_kaybi_yuzde": None if kayip is None else round(kayip, 2),
-        "olcum_sayisi": a["n"],
+        "olcum_sayisi": p["n"],
         "ilk_gorulme": a["ilk"],
         "son_gorulme": a["son"],
         "puan_kirilimi": {k: round(-v, 2) for k, v in ceza.items()},
@@ -119,9 +123,9 @@ def yaz(klasor, depo, simdi=None):
                  "sure_sn": (k["bit"] or simdi) - k["bas"],
                  "neden": NEDEN_ADI.get(k["neden"], k["neden"])}
                 for k in depo.kesintiler_ag(ssid, 200)],
-            "not": ("Puan 10'dan başlar; kesinti oranı, paket kaybı, ortalama gecikme, "
-                    "jitter ve Wi-Fi kopmaları puanı düşürür (puan_kirilimi). "
-                    "İzlenen süre 10 dakikadan azsa puan ön değerlendirmedir."),
+            "not": ("Puan 10'dan başlar; son 24 saatteki kesinti oranı, paket kaybı, "
+                    "ortalama gecikme, jitter ve Wi-Fi kopmaları puanı düşürür "
+                    "(puan_kirilimi). İzlenen süre 10 dakikadan azsa puan ön değerlendirmedir."),
         }
         yol = os.path.join(klasor, dosya_adi(ssid))
         gecici = yol + ".tmp"
