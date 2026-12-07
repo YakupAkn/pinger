@@ -8,17 +8,17 @@ import time
 
 from PySide6.QtCore import (QPointF, QRectF, QStandardPaths, Qt, QUrl,
                             Signal)
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMenu, QMessageBox,
-                               QScrollArea, QSizePolicy, QToolButton,
-                               QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QGridLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QMenu,
+                               QMessageBox, QPushButton, QScrollArea,
+                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 import ag
 import rapor
 import tema
-from tema import font
-from widgets import Grafik, KesintiListesi, MetinDugme
+from tema import alfali, font
+from widgets import Grafik, KesintiListesi, MetinDugme, sparkline_ciz
 
 AA = QPainter.RenderHint.Antialiasing
 SOL = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -51,6 +51,17 @@ QLineEdit { background: rgba(255,255,255,0.05); color: #F3F6FA;
     padding: 7px 10px; font-size: 12px; }
 QLineEdit:focus { border: 1px solid rgba(120,170,255,0.55); }
 """
+
+PENCERE_QSS = """
+QDialog { background: #151A24; }
+QLabel { color: #F3F6FA; background: transparent; }
+QLabel#alt { color: #8B95A7; font-size: 12px; }
+QLabel#baslik { font-size: 19px; font-weight: 600; }
+QPushButton { background: rgba(255,255,255,0.07); color: #F3F6FA;
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 9px;
+    padding: 8px 18px; font-size: 12px; font-weight: 600; }
+QPushButton:hover { background: rgba(255,255,255,0.13); }
+""" + KAYDIRMA_QSS
 
 
 def _etiket(metin, piksel, renk, agirlik=QFont.Weight.Normal):
@@ -237,6 +248,116 @@ class UygunlukGrafik(QWidget):
         p.end()
 
 
+class TrendGrafik(QWidget):
+    """Son 7 günün günlük puan trendi (0-10)."""
+
+    UST, ALT, SOLM, SAGM = 16, 22, 26, 10
+
+    def __init__(self, veri, parent=None):
+        super().__init__(parent)
+        self._veri = list(veri or [])
+        self.setMinimumHeight(132)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(AA)
+        w, h = self.width(), self.height()
+        plot = QRectF(self.SOLM, self.UST,
+                      w - self.SOLM - self.SAGM, h - self.UST - self.ALT)
+        if len(self._veri) < 2:
+            p.setFont(font(12))
+            p.setPen(tema.SILIK)
+            p.drawText(plot, Qt.AlignmentFlag.AlignCenter, "Yeterli veri yok")
+            p.end()
+            return
+
+        for deger in (0, 5, 10):
+            y = plot.bottom() - deger / 10.0 * plot.height()
+            p.setPen(QPen(QColor(255, 255, 255, 22 if deger in (0, 10) else 12), 1))
+            p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            p.setFont(font(10))
+            p.setPen(tema.SILIK)
+            p.drawText(QRectF(0, y - 8, self.SOLM - 6, 16), SAG, str(deger))
+
+        n = len(self._veri)
+        son_puan = next((v for _, v in reversed(self._veri) if v is not None), None)
+        if son_puan is None:
+            p.setFont(font(12))
+            p.setPen(tema.SILIK)
+            p.drawText(plot, Qt.AlignmentFlag.AlignCenter, "Yeterli veri yok")
+            p.end()
+            return
+        renk = tema.puan_rengi(son_puan)
+
+        def nx(i):
+            return plot.left() + (i / (n - 1)) * plot.width()
+
+        def ny(v):
+            return plot.bottom() - max(0.0, min(10.0, v)) / 10.0 * plot.height()
+
+        noktalar = [None if v is None else QPointF(nx(i), ny(v))
+                    for i, (_, v) in enumerate(self._veri)]
+
+        # çizgi altı dolgu (kopuk günlerde parçalara ayrılır)
+        parca = []
+        for nk in noktalar + [None]:
+            if nk is None:
+                if len(parca) > 1:
+                    dolgu = QPainterPath(parca[0])
+                    for a, b in zip(parca, parca[1:]):
+                        dolgu.lineTo(b)
+                    dolgu.lineTo(parca[-1].x(), plot.bottom())
+                    dolgu.lineTo(parca[0].x(), plot.bottom())
+                    dolgu.closeSubpath()
+                    p.fillPath(dolgu, alfali(renk, 26))
+                parca = []
+            else:
+                parca.append(nk)
+
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(renk, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                      Qt.PenJoinStyle.RoundJoin))
+        parca = []
+        for nk in noktalar + [None]:
+            if nk is None:
+                if len(parca) > 1:
+                    p.drawPolyline(parca)
+                parca = []
+            else:
+                parca.append(nk)
+
+        for i, (_, v) in enumerate(self._veri):
+            x = nx(i)
+            p.setFont(font(9))
+            p.setPen(tema.SILIK)
+            p.drawText(QRectF(x - 24, plot.bottom() + 4, 48, 14), Qt.AlignmentFlag.AlignCenter,
+                       time.strftime("%d.%m", time.localtime(self._veri[i][0])))
+            if v is None:
+                p.setPen(QPen(QColor(255, 255, 255, 40), 1))
+                p.drawLine(QPointF(x - 2.5, plot.bottom() - 2.5),
+                           QPointF(x + 2.5, plot.bottom() + 2.5))
+                p.drawLine(QPointF(x + 2.5, plot.bottom() - 2.5),
+                           QPointF(x - 2.5, plot.bottom() + 2.5))
+                continue
+            nokta = QPointF(x, ny(v))
+            sonuncu = i == max(j for j, (_, d) in enumerate(self._veri) if d is not None)
+            p.setPen(QPen(renk, 1.8))
+            p.setBrush(tema.ZEMIN_ALT)
+            p.drawEllipse(nokta, 4.2 if sonuncu else 3.2, 4.2 if sonuncu else 3.2)
+            if sonuncu:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(alfali(renk, 60))
+                p.drawEllipse(nokta, 8, 8)
+                p.setBrush(renk)
+                p.drawEllipse(nokta, 4.2, 4.2)
+            p.setFont(font(9, QFont.Weight.DemiBold))
+            p.setPen(tema.METIN)
+            p.drawText(QRectF(x - 20, nokta.y() - 20, 40, 14),
+                       Qt.AlignmentFlag.AlignCenter, tema.puan_metni(v))
+        p.end()
+
+
 def _film_karti(o):
     """100 dakikalık bir filmi kesintiler yüzünden kaç dakikada bitireceğini tahmin eder."""
     ek = max(0.0, o.get("kopuk_yuzde") or 0.0)
@@ -285,6 +406,118 @@ def _film_karti(o):
     sag_kap.setLayout(sag)
     h.addWidget(sag_kap, 1)
     return f
+
+
+class KarsilastirmaListesi(QWidget):
+    """Ağları puan, kesinti sayısı ve 7 günlük trendle karşılaştıran liste."""
+
+    SATIR = 64
+
+    def __init__(self, satirlar, secili=None, parent=None):
+        super().__init__(parent)
+        self._satirlar = list(satirlar or [])
+        self._secili = secili
+        self.setMinimumHeight(max(len(self._satirlar), 1) * self.SATIR)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(AA)
+        w = self.width()
+        if not self._satirlar:
+            p.setFont(font(13))
+            p.setPen(tema.SOLUK)
+            p.drawText(QRectF(0, 0, w, self.height()), Qt.AlignmentFlag.AlignCenter,
+                       "Henüz ağ verisi yok")
+            p.end()
+            return
+        for i, r in enumerate(self._satirlar):
+            y = i * self.SATIR
+            o = r["ozet"]
+            renk = tema.puan_rengi(o["puan"])
+            if r["ag"] == self._secili:
+                p.setPen(QPen(QColor(255, 255, 255, 20), 1))
+                p.setBrush(QColor(255, 255, 255, 10))
+                p.drawRoundedRect(QRectF(0, y + 3, w, self.SATIR - 6), 10, 10)
+
+            p.setFont(font(13, QFont.Weight.DemiBold))
+            p.setPen(tema.METIN)
+            p.drawText(QRectF(16, y + 10, w - 300, 18), SOL,
+                       r["ag"] + ("  ·  bağlı" if r.get("aktif") else ""))
+            p.setFont(font(11))
+            p.setPen(tema.SOLUK)
+            kopuk = tema.sure_metni(o["kopuk_saat"] * 3600) if o["kopuk_saat"] else "0"
+            ort = "—" if o["ortalama_ping_ms"] is None else f'{o["ortalama_ping_ms"]:.0f} ms'
+            p.drawText(QRectF(16, y + 30, w - 300, 16), SOL,
+                       f"{o['kesinti_sayisi']} kesinti  ·  {kopuk} kopuk  ·  ort. {ort}")
+
+            trend = r.get("trend") or []
+            if trend:
+                sparkline_ciz(p, QRectF(w - 286, y + 19, 132, 26), trend, renk)
+
+            p.setFont(font(21, QFont.Weight.DemiBold))
+            p.setPen(renk)
+            p.drawText(QRectF(w - 130, y + 14, 84, 28), SAG, tema.puan_metni(o["puan"]))
+            p.setFont(font(10))
+            p.setPen(tema.SILIK)
+            p.drawText(QRectF(w - 42, y + 21, 30, 18), SAG, "/10")
+            if not o["puan_guvenilir"]:
+                p.setFont(font(9))
+                p.drawText(QRectF(w - 130, y + 42, 122, 14), SAG, "ön değerlendirme")
+
+            if i < len(self._satirlar) - 1:
+                p.setPen(QPen(QColor(255, 255, 255, 12), 1))
+                p.drawLine(QPointF(16, y + self.SATIR - 0.5),
+                           QPointF(w - 8, y + self.SATIR - 0.5))
+        p.end()
+
+
+class KarsilastirmaPenceresi(QDialog):
+    """Tüm ağların puanlarını ve 7 günlük trendlerini yan yana gösterir."""
+
+    def __init__(self, secili, depo, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Pinger · Ağ karşılaştırması")
+        self.setStyleSheet(PENCERE_QSS)
+        self.setMinimumSize(640, 400)
+        self.resize(700, 470)
+
+        k = QVBoxLayout(self)
+        k.setContentsMargins(24, 22, 24, 20)
+        k.setSpacing(6)
+        baslik = QLabel("Ağ karşılaştırması")
+        baslik.setObjectName("baslik")
+        k.addWidget(baslik)
+        alt = QLabel("Son 7 günün günlük puan trendi  ·  sağdaki puan son 24 saat")
+        alt.setObjectName("alt")
+        k.addWidget(alt)
+        k.addSpacing(10)
+
+        acik = depo.acik_kesinti_bilgisi()
+        trendler = depo.ag_trendleri()
+        satirlar = []
+        for ssid, a in depo.ag_sayaclari().items():
+            ac = acik[1] if acik and acik[0] == ssid else 0
+            satirlar.append({"ag": ssid, "ozet": ag.ozet(a, ac),
+                             "aktif": ssid == depo.simdiki_ag,
+                             "trend": trendler.get(ssid, [])})
+        satirlar.sort(key=lambda r: -r["ozet"]["puan"])
+
+        alan = QScrollArea()
+        alan.setWidgetResizable(True)
+        alan.setFrameShape(QScrollArea.Shape.NoFrame)
+        alan.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        alan.setStyleSheet(KAYDIRMA_QSS)
+        alan.viewport().setAutoFillBackground(False)
+        alan.viewport().setStyleSheet("background: transparent;")
+        alan.setWidget(KarsilastirmaListesi(satirlar, secili))
+        k.addWidget(alan, 1)
+
+        satir = QHBoxLayout()
+        satir.addStretch()
+        kapat = QPushButton("Kapat")
+        kapat.clicked.connect(self.accept)
+        satir.addWidget(kapat)
+        k.addLayout(satir)
 
 
 class _Detay(QWidget):
@@ -403,6 +636,7 @@ class AgDetayi(_Detay):
     def __init__(self, ssid, depo, parent=None):
         super().__init__(parent)
         self.ssid = ssid
+        self._depo = depo
         a = depo.ag_sayaclari().get(ssid)
         if not a:
             self.baslik.setText(ssid or "Ağ")
@@ -472,6 +706,24 @@ class AgDetayi(_Detay):
         sh.addWidget(sag_kap, 1)
         self.govde.addWidget(skor)
 
+        # puan trendi
+        trend_bas = QHBoxLayout()
+        trend_bas.setContentsMargins(2, 6, 0, 0)
+        trend_bas.addWidget(_etiket("Puan trendi (son 7 gün)", 13, tema.METIN,
+                                    QFont.Weight.DemiBold))
+        trend_bas.addStretch()
+        kars = MetinDugme("Ağları karşılaştır  →")
+        kars.tiklandi.connect(self._karsilastir)
+        trend_bas.addWidget(kars)
+        self.govde.addLayout(trend_bas)
+        trend = depo.ag_trendleri().get(ssid, [])
+        self.govde.addWidget(TrendGrafik(trend))
+        trend_not = _etiket(
+            "Her nokta o günün ortalama puanıdır; × işareti ölçüm olmayan günü "
+            "gösterir. Puan son 24 saati değerlendirir.", 11, tema.SILIK)
+        trend_not.setWordWrap(True)
+        self.govde.addWidget(trend_not)
+
         # kullanım uygunluğu
         self._ara_baslik("Bu ağ ne için uygun?")
         self.govde.addWidget(UygunlukGrafik(o))
@@ -531,6 +783,9 @@ class AgDetayi(_Detay):
         not_metni.setWordWrap(True)
         self.govde.addWidget(not_metni)
         self.govde.addStretch()
+
+    def _karsilastir(self):
+        KarsilastirmaPenceresi(self.ssid, self._depo, self.window()).exec()
 
 
 class KesintiDetayi(_Detay):

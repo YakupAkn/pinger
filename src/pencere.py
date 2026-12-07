@@ -555,11 +555,13 @@ class Pencere(QWidget):
     def _ag_listesi_yenile(self):
         aktif = self.depo.simdiki_ag
         acik = self.depo.acik_kesinti_bilgisi()
+        trendler = self.depo.ag_trendleri()
         satirlar = []
         for ssid, a in self.depo.ag_sayaclari().items():
             ac = acik[1] if acik and acik[0] == ssid else 0
             satirlar.append({"ag": ssid, "ozet": ag.ozet(a, ac), "aktif": ssid == aktif,
-                             "son": a["son"] or 0})
+                             "son": a["son"] or 0,
+                             "trend": trendler.get(ssid, [])})
         toplam = len(satirlar)
         neden = self.filtre.neden.veri
         kesintiler = self.depo.kesintiler(100000) if neden != "hepsi" else []

@@ -40,6 +40,9 @@ Ag (Wi-Fi) takibi
 - Tepsi menusundeki "Haftalik ozeti goster" son 7 gunun kesinti ve ag ozetini acar.
   "Haftalik ozet bildirimi" acikken her pazartesi 09:00'den sonra ilk calismada
   kisa bir tepsi bildirimi gosterilir; ayar ayarlar.json icinde saklanir.
+- Ag listesinde her satirda 7 gunluk puan sparkline'i gorunur. Ag detayinda gunluk
+  puan trendi grafigi ve "Aglari karsilastir" penceresi (tum aglarin puani, kesinti
+  sayisi ve trendi) vardir.
 
 Guncelleme
 ----------

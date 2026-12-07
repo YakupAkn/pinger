@@ -20,6 +20,54 @@ SOL = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 ORTA = Qt.AlignmentFlag.AlignCenter
 
 
+def sparkline_ciz(p, kutu, veri, renk):
+    """[(zaman, puan)] listesini 0-10 ölçeğinde küçük bir çizgi olarak çizer."""
+    if not veri or len(veri) < 2:
+        return
+    p.save()
+    p.setPen(SIFIR_KALEM)
+    p.setBrush(QColor(255, 255, 255, 10))
+    p.drawRoundedRect(kutu, 3, 3)
+    p.setPen(QPen(QColor(255, 255, 255, 16), 1, Qt.PenStyle.DashLine))
+    orta = kutu.bottom() - kutu.height() / 2
+    p.drawLine(QPointF(kutu.left() + 2, orta), QPointF(kutu.right() - 2, orta))
+
+    n = len(veri)
+    noktalar = []
+    for i, (_, deger) in enumerate(veri):
+        if deger is None:
+            noktalar.append(None)
+            continue
+        x = kutu.left() + (i / (n - 1)) * kutu.width()
+        y = kutu.bottom() - max(0.0, min(10.0, deger)) / 10.0 * kutu.height()
+        noktalar.append(QPointF(x, y))
+
+    p.setBrush(SIFIR_FIRCA)
+    p.setPen(QPen(renk, 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                  Qt.PenJoinStyle.RoundJoin))
+    parca = []
+    for nk in noktalar + [None]:
+        if nk is None:
+            if len(parca) > 1:
+                p.drawPolyline(parca)
+            elif len(parca) == 1:
+                p.setPen(SIFIR_KALEM)
+                p.setBrush(renk)
+                p.drawEllipse(parca[0], 1.8, 1.8)
+            parca = []
+        else:
+            parca.append(nk)
+
+    son = next((nk for nk in reversed(noktalar) if nk is not None), None)
+    if son is not None:
+        p.setPen(SIFIR_KALEM)
+        p.setBrush(alfali(renk, 55))
+        p.drawEllipse(son, 4.2, 4.2)
+        p.setBrush(renk)
+        p.drawEllipse(son, 2.3, 2.3)
+    p.restore()
+
+
 # =============================================================== küçük parçalar
 class Logo(QWidget):
     def __init__(self, parent=None):
@@ -514,14 +562,18 @@ class AgListesi(QWidget):
             p.setFont(font(13, QFont.Weight.DemiBold))
             p.setPen(tema.METIN)
             ad = r["ag"] + ("  ·  bağlı" if r["aktif"] else "")
-            p.drawText(QRectF(18, y + 6, w - 170, 18), SOL, ad)
+            p.drawText(QRectF(18, y + 6, w - 310, 18), SOL, ad)
             p.setFont(font(12))
             p.setPen(tema.SOLUK)
             kopuk = tema.sure_metni(o["kopuk_saat"] * 3600) if o["kopuk_saat"] else "0"
-            p.drawText(QRectF(18, y + 24, w - 170, 16), SOL,
+            p.drawText(QRectF(18, y + 24, w - 310, 16), SOL,
                        f"Ort. ping {self._ms(o['ortalama_ping_ms'])}  ·  "
                        f"Jitter {self._ms(o['jitter_ms'])}  ·  "
                        f"Kopuk {kopuk}  ·  {o['kesinti_sayisi']} kesinti")
+
+            trend = r.get("trend") or []
+            if trend:
+                sparkline_ciz(p, QRectF(w - 300, y + 11, 108, 24), trend, renk)
 
             p.setFont(font(20, QFont.Weight.DemiBold))
             p.setPen(renk)

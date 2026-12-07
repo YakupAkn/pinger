@@ -2,6 +2,7 @@
 import sqlite3
 import time
 
+import ag
 from wifi import KABLOLU
 
 ESIK = 3          # üst üste bu kadar başarısız ölçüm = kesinti
@@ -56,6 +57,9 @@ class Depo:
         self._onceki_ag = None
         self._pencere = None
         self._pencere_son = 0
+        self._trend = None
+        self._trend_son = 0
+        self._trend_gun = 0
         # Uygulama kesinti sürerken kapandıysa kaydı son ölçümde kapat
         son = self.db.execute("SELECT MAX(ts) FROM olcum").fetchone()[0]
         for kid, bas, neden, ssid in self.db.execute(
@@ -400,6 +404,87 @@ class Depo:
             c = dict(v)
             c["pencere"] = pencere.get(k)
             sonuc[k] = c
+        return sonuc
+
+    def ag_trendleri(self, gun=7):
+        """{ssid: [(gün başlangıcı, puan veya None), ...]} — son N günün günlük puanı.
+
+        Ağ listesindeki sparkline ve detay sayfasındaki trend grafiği için kullanılır.
+        5 dakikada bir yeniden hesaplanır.
+        """
+        simdi = int(time.time())
+        if (self._trend is not None and gun == self._trend_gun
+                and simdi - self._trend_son < 300):
+            return self._trend
+        bugun = simdi - simdi % 86400
+        baslangic = bugun - (gun - 1) * 86400
+        gunler = [baslangic + i * 86400 for i in range(gun)]
+
+        p = {}
+
+        def kayit(ssid, g):
+            if ssid is None:
+                return None
+            c = p.get((ssid, g))
+            if c is None:
+                c = dict.fromkeys(self._SAYAC_ALANLARI, 0)
+                c.update(ssid=ssid, ilk=g, son=g + 86399, ms_max=None)
+                p[(ssid, g)] = c
+            return c
+
+        for ssid, g, n, n_ms, hata, ort, ms_max, gw_ort, gw_n in self.db.execute(
+                "SELECT ssid, (ts/86400)*86400, COUNT(*), COUNT(ms), "
+                "COALESCE(SUM(ms IS NULL),0), AVG(ms), MAX(ms), AVG(gw), COUNT(gw) "
+                "FROM olcum WHERE ts >= ? GROUP BY ssid, 2", (baslangic,)):
+            c = kayit(ssid, g)
+            if c is None:
+                continue
+            c["n"], c["hata"], c["ms_n"] = n, hata, n_ms
+            c["ms_topl"] = (ort or 0.0) * n_ms
+            c["ms_max"] = ms_max
+            c["gw_n"] = gw_n
+            c["gw_topl"] = (gw_ort or 0.0) * gw_n
+            c["izlenen_sn"] = n * ARALIK
+
+        for ssid, g, jit in self.db.execute(
+                "SELECT ssid, gun, AVG(fark) FROM ("
+                "  SELECT ssid, (ts/86400)*86400 AS gun, ABS(ms - LAG(ms) OVER ("
+                "    PARTITION BY ssid, (ts/86400)*86400 ORDER BY ts)) AS fark"
+                "  FROM olcum WHERE ts >= ? AND ms IS NOT NULL"
+                ") WHERE fark IS NOT NULL GROUP BY ssid, gun", (baslangic,)):
+            c = kayit(ssid, g)
+            if c is not None and jit is not None:
+                c["jit_topl"] = jit
+                c["jit_n"] = 1
+
+        # kesintileri günlere böl (gece yarısını aşan kesintiler her güne kırpılır)
+        for k in self.kesintiler(100000):
+            if not k.get("ag"):
+                continue
+            bit = k["bit"] if k["bit"] is not None else simdi
+            for g in gunler:
+                if bit <= g or k["bas"] >= g + 86400:
+                    continue
+                sure = min(bit, g + 86400) - max(k["bas"], g)
+                if sure <= 0:
+                    continue
+                c = kayit(k["ag"], g)
+                if c is None:
+                    continue
+                c["kesinti_n"] += 1
+                if k["neden"] == "wifi":
+                    c["wifi_kopma_n"] += 1
+                c["kopuk_sn"] += sure
+                c["en_uzun_sn"] = max(c["en_uzun_sn"], sure)
+
+        deger = {}
+        for (ssid, g), c in p.items():
+            if c["n"] <= 0:
+                continue
+            deger.setdefault(ssid, {})[g] = ag.ozet(c)["puan"]
+        sonuc = {ssid: [(g, d.get(g)) for g in gunler]
+                 for ssid, d in deger.items()}
+        self._trend, self._trend_son, self._trend_gun = sonuc, simdi, gun
         return sonuc
 
     def acik_kesinti_bilgisi(self):
