@@ -6,8 +6,8 @@ from PySide6.QtCore import (QEasingCurve, QEvent, QPointF, QPropertyAnimation,
 from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon,
                            QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QRadialGradient)
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QSizePolicy,
+                               QStackedWidget, QVBoxLayout, QWidget)
 
 import ag
 import tema
@@ -44,6 +44,10 @@ class Pencere(QWidget):
     cikis_istendi = Signal()   # sistem tepsisi yoksa pencereyi kapatmak = çıkış
     M = 24            # gölge payı
     GENISLIK = 1000
+    YUKSEKLIK = 860          # tercih edilen yükseklik (küçük ekranda kısılır)
+    EKRAN_PAYI = 30          # görev çubuğu / kenar boşluğu payı
+    GRAFIK_MAKS = 170        # grafik en fazla bu kadar uzar; kalan alan listelerin
+    LISTE_MIN = 96           # liste alanı ne kadar sıkışırsa sıkışsın en az ~2 satır
 
     def __init__(self, depo):
         super().__init__()
@@ -63,7 +67,8 @@ class Pencere(QWidget):
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         ekran = QGuiApplication.primaryScreen().availableGeometry()
-        self.setFixedSize(self.GENISLIK, min(790, ekran.height() - 30))
+        self.setFixedSize(self.GENISLIK,
+                          min(self.YUKSEKLIK, ekran.height() - self.EKRAN_PAYI))
 
         self._kur()
 
@@ -95,12 +100,13 @@ class Pencere(QWidget):
         # başlık çubuğu
         ust = QHBoxLayout()
         ust.setSpacing(10)
-        ust.addWidget(Logo())
-        ust.addWidget(etiket("Pinger", 13, tema.SOLUK, QFont.Weight.DemiBold))
+        orta = Qt.AlignmentFlag.AlignVCenter
+        ust.addWidget(Logo(), 0, orta)
+        ust.addWidget(etiket("Pinger", 13, tema.SOLUK, QFont.Weight.DemiBold), 0, orta)
         ust.addStretch()
         self.kapat = KapatDugme()
         self.kapat.tiklandi.connect(self._kapat)
-        ust.addWidget(self.kapat)
+        ust.addWidget(self.kapat, 0, orta)
         kok.addLayout(ust)
         kok.addSpacing(8)
 
@@ -150,21 +156,24 @@ class Pencere(QWidget):
 
         # grafik başlığı
         bas = QHBoxLayout()
-        bas.addWidget(etiket("Gecikme", 14, tema.METIN, QFont.Weight.DemiBold))
+        bas.setSpacing(10)
+        bas.addWidget(etiket("Gecikme", 14, tema.METIN, QFont.Weight.DemiBold), 0, orta)
         self.grafik_ozel_et = etiket("", 12, tema.UYARI)
         self.grafik_ozel_et.hide()
-        bas.addWidget(self.grafik_ozel_et)
+        bas.addWidget(self.grafik_ozel_et, 0, orta)
         self.grafik_ozel_kapat = MetinDugme("Tümüne dön")
         self.grafik_ozel_kapat.tiklandi.connect(self._grafik_ozel_kapat)
         self.grafik_ozel_kapat.hide()
-        bas.addWidget(self.grafik_ozel_kapat)
+        bas.addWidget(self.grafik_ozel_kapat, 0, orta)
         bas.addStretch()
         self.segment = Segment(["5 dk", "1 sa", "24 sa"])
         self.segment.secildi.connect(self._segment_degisti)
-        bas.addWidget(self.segment)
+        bas.addWidget(self.segment, 0, orta)
         ana.addLayout(bas)
         ana.addSpacing(8)
         self.grafik = Grafik()
+        self.grafik.setMaximumHeight(self.GRAFIK_MAKS)
+        self.grafik.setMinimumHeight(max(self.grafik.minimumHeight(), 110))
         ana.addWidget(self.grafik, 1)
         ana.addSpacing(14)
 
@@ -185,18 +194,20 @@ class Pencere(QWidget):
         kb.setSpacing(10)
         self.alt_segment = Segment(["Kesintiler", "Ağlar"], gen=88)
         self.alt_segment.secildi.connect(self._alt_degisti)
-        kb.addWidget(self.alt_segment)
+        kb.addWidget(self.alt_segment, 0, orta)
         self.kes_sayi = etiket("", 12, tema.SILIK)
-        kb.addWidget(self.kes_sayi)
+        kb.addWidget(self.kes_sayi, 0, orta)
         kb.addStretch()
         self.rapor = MetinDugme("Rapor oluştur")
         self.rapor.tiklandi.connect(self.rapor_istendi)
-        kb.addWidget(self.rapor)
+        kb.addWidget(self.rapor, 0, orta)
         ana.addLayout(kb)
         ana.addSpacing(8)
 
         self.filtre = FiltreCubugu()
         self.filtre.degisti.connect(self.veri_yenile)
+        self.filtre.setSizePolicy(QSizePolicy.Policy.Preferred,
+                                  QSizePolicy.Policy.Maximum)
         ana.addWidget(self.filtre)
         ana.addSpacing(8)
 
@@ -207,8 +218,10 @@ class Pencere(QWidget):
         self.alan = self._kaydirma(self.liste)
         self.ag_alan = self._kaydirma(self.ag_liste)
         self.ag_alan.hide()
-        ana.addWidget(self.alan)
-        ana.addWidget(self.ag_alan)
+        # aynı anda yalnızca biri görünür; gizli olan yer kaplamaz, bu yüzden
+        # ikisi de stretch=1 ile aynı esnek alanı paylaşır
+        ana.addWidget(self.alan, 1)
+        ana.addWidget(self.ag_alan, 1)
 
     def _kaydirma(self, icerik):
         alan = QScrollArea()
@@ -219,7 +232,8 @@ class Pencere(QWidget):
         alan.viewport().setAutoFillBackground(False)
         alan.viewport().setStyleSheet("background: transparent;")
         alan.setWidget(icerik)
-        alan.setFixedHeight(122)
+        alan.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        alan.setMinimumHeight(self.LISTE_MIN)
         return alan
 
     def _alt_degisti(self, i):

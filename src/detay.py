@@ -173,6 +173,10 @@ UYGUNLUK = [
 ]
 
 
+UYGUN_ESIK = 80    # bu puan ve üstü: Uygun
+SINIR_ESIK = 55    # bu puan ve üstü: Sınırda, altı: Uygun değil
+
+
 def _olcum_degeri(o, anahtar):
     return {"ping": o.get("ortalama_ping_ms"), "jitter": o.get("jitter_ms"),
             "kayip": o.get("paket_kaybi_yuzde"), "kopuk": o.get("kopuk_yuzde")}[anahtar]
@@ -180,71 +184,182 @@ def _olcum_degeri(o, anahtar):
 
 def uygunluk_puani(o, olcutler, agirliklar):
     """Bir kullanım senaryosu için 0-100 arası uygunluk puanı (veri yoksa None)."""
+    if not o.get("olcum_sayisi"):   # kopuk_yuzde ölçümsüz de 0 gelir, 100 puan sayılmasın
+        return None
     toplam, agirlik = 0.0, 0.0
     for anahtar, (ideal, sinir) in olcutler.items():
         deger = _olcum_degeri(o, anahtar)
         if deger is None:
             continue
-        oran = 1.0 - (max(0.0, deger) - ideal) / max(1e-9, sinir - ideal)
-        oran = max(0.0, min(1.0, oran))
+        oran = _olcut_orani(deger, ideal, sinir)
         w = agirliklar[anahtar]
         toplam += oran * w
         agirlik += w
     return None if agirlik <= 0 else toplam / agirlik * 100.0
 
 
+def _olcut_orani(deger, ideal, sinir):
+    oran = 1.0 - (max(0.0, deger) - ideal) / max(1e-9, sinir - ideal)
+    return max(0.0, min(1.0, oran))
+
+
+def uygunluk_durumu(puan):
+    """(durum metni, renk) - eşikler UYGUN_ESIK / SINIR_ESIK."""
+    if puan is None:
+        return "Veri yok", tema.SILIK
+    if round(puan) >= UYGUN_ESIK:
+        return "Uygun", tema.IYI
+    if round(puan) >= SINIR_ESIK:
+        return "Sınırda", tema.UYARI
+    return "Uygun değil", tema.KOTU
+
+
+def _olcut_metni(anahtar, deger):
+    if anahtar == "ping":
+        return f"ortalama gecikme {_ms(deger)} ms"
+    if anahtar == "jitter":
+        return f"jitter {_ms(deger)} ms"
+    if anahtar == "kayip":
+        return f"paket kaybı %{deger:.1f}"
+    return f"kesinti oranı %{deger:.1f}"
+
+
+def sinirlayan_olcut(o, olcutler, agirliklar):
+    """Senaryo puanını en çok düşüren ölçütün metni (belirgin bir düşüş yoksa None)."""
+    mevcut = {a: _olcum_degeri(o, a) for a in olcutler}
+    mevcut = {a: d for a, d in mevcut.items() if d is not None}
+    toplam_w = sum(agirliklar[a] for a in mevcut)
+    if toplam_w <= 0:
+        return None
+    en_kotu, en_kayip = None, 0.0
+    for a, d in mevcut.items():
+        ideal, sinir = olcutler[a]
+        kayip = (1.0 - _olcut_orani(d, ideal, sinir)) * agirliklar[a] / toplam_w * 100.0
+        if kayip > en_kayip:
+            en_kotu, en_kayip = a, kayip
+    if en_kotu is None or en_kayip < 1.0:   # 1 puandan az kayıp: söze değmez
+        return None
+    return _olcut_metni(en_kotu, mevcut[en_kotu])
+
+
+def _icin(ad):
+    """'Oyun' -> 'oyun için'; '4K video' büyük harfini korur."""
+    return (ad if ad[0].isdigit() else ad[0].lower() + ad[1:]) + " için"
+
+
+def _uygunluk_ozeti(o):
+    """Bölüm başında tek bakışta sonuç: en uygun senaryo ve uygun olmayanlar."""
+    puanlar = [(ad, uygunluk_puani(o, ol, ag)) for ad, _, ol, ag in UYGUNLUK]
+    var = [(ad, p) for ad, p in puanlar if p is not None]
+    if not var:
+        baslik, renk, alt = "Henüz yeterli ölçüm yok", tema.SILIK, ""
+    else:
+        ad, p = max(var, key=lambda x: x[1])   # eşitlikte listedeki ilk
+        if round(p) >= SINIR_ESIK:
+            baslik = f"En uygun: {ad} ({p:.0f}/100)"
+            renk = uygunluk_durumu(p)[1]
+        else:
+            baslik, renk = "Bu ağ hiçbir kullanım için uygun değil", tema.KOTU
+        yetersiz = [a for a, q in var if round(q) < SINIR_ESIK]
+        if yetersiz and round(p) >= SINIR_ESIK:
+            alt = "Bu ağ " + ", ".join(_icin(a) for a in yetersiz) + " uygun değil"
+        else:
+            alt = ""
+
+    f = QFrame()
+    f.setObjectName("kart")
+    f.setStyleSheet(KART_QSS)
+    f.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    lay = QVBoxLayout(f)
+    lay.setContentsMargins(18, 12, 18, 14)
+    lay.setSpacing(3)
+    b = _etiket(baslik, 15, renk, QFont.Weight.DemiBold)
+    b.setWordWrap(True)
+    lay.addWidget(b)
+    if alt:
+        a = _etiket(alt, 12, tema.KOTU)
+        a.setWordWrap(True)
+        lay.addWidget(a)
+    return f
+
+
 class UygunlukGrafik(QWidget):
     """Ağın oyun, görüşme, video ve günlük kullanım için uygunluğunu gösterir."""
 
-    SATIR = 56
+    SATIR = 64
+    LEJANT = 28
 
     def __init__(self, o, parent=None):
         super().__init__(parent)
         self._o = o
-        self.setMinimumHeight(self.SATIR * len(UYGUNLUK))
+        self.setMinimumHeight(self.SATIR * len(UYGUNLUK) + self.LEJANT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(AA)
         w = self.width()
+        x0, x1 = 170, max(320, w - 130)
         for i, (ad, ornek, olcutler, agirliklar) in enumerate(UYGUNLUK):
             y = i * self.SATIR
             puan = uygunluk_puani(self._o, olcutler, agirliklar)
-            if puan is None:
-                durum, renk = "Veri yok", tema.SILIK
-            elif puan >= 80:
-                durum, renk = "Uygun", tema.IYI
-            elif puan >= 55:
-                durum, renk = "Sınırda", tema.UYARI
-            else:
-                durum, renk = "Uygun değil", tema.KOTU
+            durum, renk = uygunluk_durumu(puan)
 
+            # sol: ad ve örnek, çubukla aynı dikey ortada (y+26)
             p.setFont(font(13, QFont.Weight.DemiBold))
             p.setPen(tema.METIN)
-            p.drawText(QRectF(0, y + 10, 160, 18), SOL, ad)
-            p.setFont(font(10))
+            p.drawText(QRectF(0, y + 12, 160, 18), SOL, ad)
+            p.setFont(font(11))
             p.setPen(tema.SILIK)
-            p.drawText(QRectF(0, y + 29, 160, 14), SOL, ornek)
+            p.drawText(QRectF(0, y + 31, 160, 16), SOL, ornek)
 
-            x0, x1 = 170, max(320, w - 130)
-            yol = QRectF(x0, y + 25, x1 - x0, 8)
+            # orta: çubuk, eşik çentikleri, sınırlayan ölçüt
+            yol = QRectF(x0, y + 22, x1 - x0, 8)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, 16))
             p.drawRoundedRect(yol, 4, 4)
             if puan is not None:
-                dolgu = QRectF(x0, yol.top(), (x1 - x0) * puan / 100.0, 8)
                 p.setBrush(renk)
-                p.drawRoundedRect(dolgu, 4, 4)
-            p.setFont(font(11, QFont.Weight.DemiBold))
+                p.drawRoundedRect(QRectF(x0, yol.top(), (x1 - x0) * puan / 100.0, 8), 4, 4)
+            p.setPen(QPen(QColor(255, 255, 255, 110), 1.5))
+            for esik in (SINIR_ESIK, UYGUN_ESIK):
+                cx = x0 + (x1 - x0) * esik / 100.0
+                p.drawLine(QPointF(cx, yol.top() - 3), QPointF(cx, yol.bottom() + 3))
+
+            if puan is not None:
+                sinir = sinirlayan_olcut(self._o, olcutler, agirliklar)
+                if sinir:
+                    p.setFont(font(11))
+                    p.setPen(tema.SOLUK)
+                    metin = p.fontMetrics().elidedText(
+                        f"Sınırlayan: {sinir}", Qt.TextElideMode.ElideRight,
+                        int(x1 - x0))
+                    p.drawText(QRectF(x0, y + 37, x1 - x0, 16), SOL, metin)
+
+            # sağ: puan ve durum
+            p.setFont(font(12, QFont.Weight.DemiBold))
             p.setPen(renk)
             etiket = durum if puan is None else f"{puan:.0f} · {durum}"
-            p.drawText(QRectF(w - 125, y + 20, 125, 18), SAG, etiket)
+            p.drawText(QRectF(x1 + 12, y + 17, w - x1 - 12, 18), SAG, etiket)
 
-            if i < len(UYGUNLUK) - 1:
-                p.setPen(QPen(QColor(255, 255, 255, 12), 1))
-                p.drawLine(QPointF(0, y + self.SATIR - 0.5),
-                           QPointF(w, y + self.SATIR - 0.5))
+            p.setPen(QPen(QColor(255, 255, 255, 12), 1))
+            p.drawLine(QPointF(0, y + self.SATIR - 0.5),
+                       QPointF(w, y + self.SATIR - 0.5))
+
+        # lejant
+        ly = len(UYGUNLUK) * self.SATIR + 4
+        p.setFont(font(11))
+        x = x0
+        for metin, renk in ((f"Uygun ({UYGUN_ESIK}+)", tema.IYI),
+                            (f"Sınırda ({SINIR_ESIK}–{UYGUN_ESIK - 1})", tema.UYARI),
+                            (f"Uygun değil (<{SINIR_ESIK})", tema.KOTU)):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(renk)
+            p.drawEllipse(QRectF(x, ly + 8, 8, 8))
+            gen = p.fontMetrics().horizontalAdvance(metin)
+            p.setPen(tema.SOLUK)
+            p.drawText(QRectF(x + 14, ly, gen + 4, 24), SOL, metin)
+            x += 14 + gen + 22
         p.end()
 
 
@@ -792,6 +907,7 @@ class AgDetayi(_Detay):
 
         # kullanım uygunluğu
         self._ara_baslik("Bu ağ ne için uygun?")
+        self.govde.addWidget(_uygunluk_ozeti(o))
         self.govde.addWidget(UygunlukGrafik(o))
         uygunluk_not = _etiket(
             "Değerlendirme ortalama gecikme, jitter, paket kaybı ve kesinti "

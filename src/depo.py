@@ -35,6 +35,8 @@ class Depo:
                 gw_topl REAL DEFAULT 0, gw_n INTEGER DEFAULT 0,
                 kesinti_n INTEGER DEFAULT 0, wifi_kopma_n INTEGER DEFAULT 0,
                 kopuk_sn REAL DEFAULT 0, en_uzun_sn REAL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS ag_ayar (
+                ssid TEXT PRIMARY KEY, sifirla_ts INTEGER);
         """)
         # Eski sürümden gelen veritabanlarına ssid sütunu ekle
         for tablo in ("olcum", "kesinti"):
@@ -328,6 +330,21 @@ class Depo:
                 "olcum": n or 0, "yanitsiz": yanitsiz or 0,
                 "gw_yanit": gw_yanit or 0, "gw_yok": (n or 0) - (gw_yanit or 0)}
 
+    # ------------------------------------------------------------ puan sıfırlama
+    def puan_sifirla(self, ssid):
+        """Ağın puan penceresini şu andan başlatır. Hiçbir ölçüm silinmez."""
+        self.db.execute("INSERT OR REPLACE INTO ag_ayar (ssid, sifirla_ts) VALUES (?,?)",
+                        (ssid, int(time.time())))
+        self.db.commit()
+        self._pencere = None
+        self._trend = None
+
+    def puan_sifirlama_ts(self, ssid):
+        """Son sıfırlama zamanı; hiç sıfırlanmadıysa None."""
+        satir = self.db.execute("SELECT sifirla_ts FROM ag_ayar WHERE ssid = ?",
+                                (ssid,)).fetchone()
+        return satir[0] if satir else None
+
     # ------------------------------------------------------------ ağlar
     def _pencere_sayaclari(self):
         """Son PUAN_PENCERE_SN saniyenin ağ başına sayaçları (puanlama için).
@@ -356,7 +373,8 @@ class Depo:
         for ssid, n, n_ms, hata, ort, ms_max, gw_ort, gw_n in self.db.execute(
                 "SELECT ssid, COUNT(*), COUNT(ms), COALESCE(SUM(ms IS NULL),0), "
                 "AVG(ms), MAX(ms), AVG(gw), COUNT(gw) FROM olcum "
-                "WHERE ts > ? GROUP BY ssid", (t0,)):
+                "LEFT JOIN ag_ayar USING (ssid) "
+                "WHERE ts > ? AND ts > COALESCE(sifirla_ts, 0) GROUP BY ssid", (t0,)):
             c = kayit(ssid)
             if c is None:
                 continue
@@ -372,7 +390,8 @@ class Depo:
         for ssid, jit in self.db.execute(
                 "SELECT ssid, AVG(fark) FROM ("
                 "  SELECT ssid, ABS(ms - LAG(ms) OVER (PARTITION BY ssid ORDER BY ts)) AS fark"
-                "  FROM olcum WHERE ts > ? AND ms IS NOT NULL"
+                "  FROM olcum LEFT JOIN ag_ayar USING (ssid)"
+                "  WHERE ts > ? AND ts > COALESCE(sifirla_ts, 0) AND ms IS NOT NULL"
                 ") WHERE fark IS NOT NULL GROUP BY ssid", (t0,)):
             c = kayit(ssid)
             if c is not None and jit is not None:
@@ -381,11 +400,14 @@ class Depo:
 
         for ssid, adet, wifi, kopuk, en_uzun in self.db.execute(
                 "SELECT ssid, COUNT(*), COALESCE(SUM(neden = 'wifi'),0), "
-                "SUM(MIN(bitis, ?) - MAX(baslangic, ?)), "
-                "MAX(MIN(bitis, ?) - MAX(baslangic, ?)) "
-                "FROM kesinti WHERE ssid IS NOT NULL AND bitis IS NOT NULL "
-                "AND baslangic < ? AND bitis > ? GROUP BY ssid",
-                (simdi, t0, simdi, t0, simdi, t0)):
+                "SUM(MIN(bitis, ?) - MAX(baslangic, bas0)), "
+                "MAX(MIN(bitis, ?) - MAX(baslangic, bas0)) "
+                "FROM (SELECT ssid, neden, baslangic, bitis, "
+                "      MAX(?, COALESCE(sifirla_ts, 0)) AS bas0 "
+                "      FROM kesinti LEFT JOIN ag_ayar USING (ssid)) "
+                "WHERE ssid IS NOT NULL AND bitis IS NOT NULL "
+                "AND baslangic < ? AND bitis > bas0 GROUP BY ssid",
+                (simdi, simdi, t0, simdi)):
             c = kayit(ssid)
             if c is None:
                 continue
@@ -398,12 +420,17 @@ class Depo:
         return p
 
     def ag_sayaclari(self):
-        """{ssid: sayaç sözlüğü}. 'pencere' alanı son 24 saatin sayaçlarıdır."""
+        """{ssid: sayaç sözlüğü}. 'pencere' alanı puan penceresinin sayaçlarıdır."""
         pencere = self._pencere_sayaclari()
         sonuc = {}
         for k, v in self._ag.items():
             c = dict(v)
             c["pencere"] = pencere.get(k)
+            if c["pencere"] is None and self.puan_sifirlama_ts(k) is not None:
+                # birikimli sayaçlar sıfırlama öncesini de içerir, onlara dönülmez
+                bos = dict.fromkeys(self._SAYAC_ALANLARI, 0)
+                bos.update(ssid=k, ms_max=None)
+                c["pencere"] = bos
             sonuc[k] = c
         return sonuc
 
@@ -492,8 +519,10 @@ class Depo:
         """Süren kesinti varsa (ağ, şimdiye kadarki süre sn), yoksa None."""
         if self._acik is None:
             return None
-        return (self._acik["ssid"],
-                max(0, (self._son_ts or self._acik["baslangic"]) - self._acik["baslangic"]))
+        ssid = self._acik["ssid"]
+        # kesinti sıfırlamadan önce başladıysa yalnızca sonrası puana sayılır
+        bas = max(self._acik["baslangic"], self.puan_sifirlama_ts(ssid) or 0)
+        return (ssid, max(0, (self._son_ts or bas) - bas))
 
     def ozet(self):
         ilk, son, n, ort, hata = self.db.execute(
