@@ -5,8 +5,8 @@ açılan, geri dönülebilen detay sayfaları.
 """
 import time
 
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -122,6 +122,149 @@ class PuanDagilimi(QWidget):
             p.drawText(QRectF(w - 46, y, 46, self.SATIR), SAG,
                        "0" if deger <= 0 else f"{isaret}{deger:.1f}")
         p.end()
+
+
+# Kullanım senaryoları: (başlık, örnekler, ölçütler, ağırlıklar)
+# Ölçütler: (ideal, sınır) - ideal ve altı tam puan, sınır ve üstü sıfır.
+UYGUNLUK = [
+    ("Oyun", "Valorant · Minecraft",
+     {"ping": (20, 60), "jitter": (3, 12), "kayip": (0, 1.0), "kopuk": (0, 1.0)},
+     {"ping": 0.35, "jitter": 0.30, "kayip": 0.20, "kopuk": 0.15}),
+    ("Görüntülü görüşme", "Zoom · Google Meet",
+     {"ping": (30, 120), "jitter": (5, 25), "kayip": (0, 2.0), "kopuk": (0, 1.5)},
+     {"ping": 0.25, "jitter": 0.25, "kayip": 0.25, "kopuk": 0.25}),
+    ("4K video", "Netflix · YouTube",
+     {"ping": (30, 150), "jitter": (8, 30), "kayip": (0, 1.5), "kopuk": (0, 1.0)},
+     {"ping": 0.20, "jitter": 0.20, "kayip": 0.30, "kopuk": 0.30}),
+    ("Günlük kullanım", "Tarayıcı · sosyal medya",
+     {"ping": (50, 250), "jitter": (10, 50), "kayip": (0, 3.0), "kopuk": (0, 2.0)},
+     {"ping": 0.20, "jitter": 0.20, "kayip": 0.30, "kopuk": 0.30}),
+]
+
+
+def _olcum_degeri(o, anahtar):
+    return {"ping": o.get("ortalama_ping_ms"), "jitter": o.get("jitter_ms"),
+            "kayip": o.get("paket_kaybi_yuzde"), "kopuk": o.get("kopuk_yuzde")}[anahtar]
+
+
+def uygunluk_puani(o, olcutler, agirliklar):
+    """Bir kullanım senaryosu için 0-100 arası uygunluk puanı (veri yoksa None)."""
+    toplam, agirlik = 0.0, 0.0
+    for anahtar, (ideal, sinir) in olcutler.items():
+        deger = _olcum_degeri(o, anahtar)
+        if deger is None:
+            continue
+        oran = 1.0 - (max(0.0, deger) - ideal) / max(1e-9, sinir - ideal)
+        oran = max(0.0, min(1.0, oran))
+        w = agirliklar[anahtar]
+        toplam += oran * w
+        agirlik += w
+    return None if agirlik <= 0 else toplam / agirlik * 100.0
+
+
+class UygunlukGrafik(QWidget):
+    """Ağın oyun, görüşme, video ve günlük kullanım için uygunluğunu gösterir."""
+
+    SATIR = 56
+
+    def __init__(self, o, parent=None):
+        super().__init__(parent)
+        self._o = o
+        self.setMinimumHeight(self.SATIR * len(UYGUNLUK))
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(AA)
+        w = self.width()
+        for i, (ad, ornek, olcutler, agirliklar) in enumerate(UYGUNLUK):
+            y = i * self.SATIR
+            puan = uygunluk_puani(self._o, olcutler, agirliklar)
+            if puan is None:
+                durum, renk = "Veri yok", tema.SILIK
+            elif puan >= 80:
+                durum, renk = "Uygun", tema.IYI
+            elif puan >= 55:
+                durum, renk = "Sınırda", tema.UYARI
+            else:
+                durum, renk = "Uygun değil", tema.KOTU
+
+            p.setFont(font(13, QFont.Weight.DemiBold))
+            p.setPen(tema.METIN)
+            p.drawText(QRectF(0, y + 10, 160, 18), SOL, ad)
+            p.setFont(font(10))
+            p.setPen(tema.SILIK)
+            p.drawText(QRectF(0, y + 29, 160, 14), SOL, ornek)
+
+            x0, x1 = 170, max(320, w - 130)
+            yol = QRectF(x0, y + 25, x1 - x0, 8)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, 16))
+            p.drawRoundedRect(yol, 4, 4)
+            if puan is not None:
+                dolgu = QRectF(x0, yol.top(), (x1 - x0) * puan / 100.0, 8)
+                p.setBrush(renk)
+                p.drawRoundedRect(dolgu, 4, 4)
+            p.setFont(font(11, QFont.Weight.DemiBold))
+            p.setPen(renk)
+            etiket = durum if puan is None else f"{puan:.0f} · {durum}"
+            p.drawText(QRectF(w - 125, y + 20, 125, 18), SAG, etiket)
+
+            if i < len(UYGUNLUK) - 1:
+                p.setPen(QPen(QColor(255, 255, 255, 12), 1))
+                p.drawLine(QPointF(0, y + self.SATIR - 0.5),
+                           QPointF(w, y + self.SATIR - 0.5))
+        p.end()
+
+
+def _film_karti(o):
+    """100 dakikalık bir filmi kesintiler yüzünden kaç dakikada bitireceğini tahmin eder."""
+    ek = max(0.0, o.get("kopuk_yuzde") or 0.0)
+    film = 100.0 + ek
+    if o.get("izlenen_saat", 0) <= 0:
+        deger, metin, alt, renk = "—", "Henüz yeterli ölçüm yok.", "", tema.SILIK
+    elif ek < 0.05:
+        deger, renk = "≈ 100 dk", tema.IYI
+        metin = "100 dakikalık bir filmi kesintisiz tamamlarsın."
+        alt = "Son 24 saatte kesinti görülmedi."
+    else:
+        renk = tema.IYI if ek < 0.5 else tema.UYARI if ek < 3 else tema.KOTU
+        deger = f"≈ {film:.0f} dk"
+        metin = ("100 dakikalık bir filmi olası kesintiler yüzünden yaklaşık "
+                 f"{film:.0f} dakikada tamamlarsın.")
+        alt = f"Kesinti oranı %{ek:.1f} · yaklaşık {ek:.0f} dk ek bekleme"
+
+    f = QFrame()
+    f.setObjectName("kart")
+    f.setStyleSheet(KART_QSS)
+    f.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    h = QHBoxLayout(f)
+    h.setContentsMargins(18, 14, 18, 16)
+    h.setSpacing(24)
+    sol = QVBoxLayout()
+    sol.setSpacing(2)
+    sol.addWidget(_etiket("TAHMİNİ FİLM SÜRESİ (100 DK)", 10, tema.SOLUK,
+                          QFont.Weight.DemiBold))
+    sol.addWidget(_etiket(deger, 30, renk, QFont.Weight.Light))
+    sol_kap = QWidget()
+    sol_kap.setLayout(sol)
+    sol_kap.setFixedWidth(230)
+    h.addWidget(sol_kap)
+
+    sag = QVBoxLayout()
+    sag.setSpacing(3)
+    m = _etiket(metin, 12, tema.METIN)
+    m.setWordWrap(True)
+    sag.addWidget(m)
+    if alt:
+        a = _etiket(alt, 11, tema.SILIK)
+        a.setWordWrap(True)
+        sag.addWidget(a)
+    sag.addStretch()
+    sag_kap = QWidget()
+    sag_kap.setLayout(sag)
+    h.addWidget(sag_kap, 1)
+    return f
 
 
 class _Detay(QWidget):
@@ -259,6 +402,16 @@ class AgDetayi(_Detay):
         sag_kap.setLayout(sag)
         sh.addWidget(sag_kap, 1)
         self.govde.addWidget(skor)
+
+        # kullanım uygunluğu
+        self._ara_baslik("Bu ağ ne için uygun?")
+        self.govde.addWidget(UygunlukGrafik(o))
+        uygunluk_not = _etiket(
+            "Değerlendirme ortalama gecikme, jitter, paket kaybı ve kesinti "
+            "süresine dayanır; indirme/hız (bant genişliği) ölçülmez.", 11, tema.SILIK)
+        uygunluk_not.setWordWrap(True)
+        self.govde.addWidget(uygunluk_not)
+        self.govde.addWidget(_film_karti(o))
 
         # ölçüm kartları
         def sure(sn):

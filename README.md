@@ -27,7 +27,9 @@ Ag (Wi-Fi) takibi
 - Arayuzde alttaki "Kesintiler / Aglar" sekmesinden ag puanlari gorulur; tepsi menusunde "Ag dosyalarini ac" vardir.
 - "Kesintiler" veya "Aglar" listesinde bir satira tiklayinca detay sayfasi acilir:
   kesintide sure, neden, ag ve kesinti oncesi/sonrasi olcumler; agda puan kirilimi,
-  olcum istatistikleri ve o agin kesinti gecmisi gosterilir. "‹ Geri" ya da Esc ile donulur.
+  olcum istatistikleri, o agin kesinti gecmisi ve kullanim uygunlugu (oyun, gorusme,
+  4K video, gunluk kullanim) gosterilir. "100 dakikalik film" tahmini, kesinti
+  oranina gore toplam izleme suresini hesaplar. "‹ Geri" ya da Esc ile donulur.
 
 Guncelleme
 ----------
