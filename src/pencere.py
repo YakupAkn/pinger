@@ -55,6 +55,7 @@ class Pencere(QWidget):
         self._glow_hedef = QColor(tema.GRI)
         self._ilk_gosterim = True
         self._sayi_deger = None
+        self._ozel_grafik = None
 
         self.setWindowTitle("Pinger")
         self.setWindowIcon(QIcon(tema.logo_pixmap(256)))
@@ -149,9 +150,16 @@ class Pencere(QWidget):
         # grafik başlığı
         bas = QHBoxLayout()
         bas.addWidget(etiket("Gecikme", 14, tema.METIN, QFont.Weight.DemiBold))
+        self.grafik_ozel_et = etiket("", 12, tema.UYARI)
+        self.grafik_ozel_et.hide()
+        bas.addWidget(self.grafik_ozel_et)
+        self.grafik_ozel_kapat = MetinDugme("Tümüne dön")
+        self.grafik_ozel_kapat.tiklandi.connect(self._grafik_ozel_kapat)
+        self.grafik_ozel_kapat.hide()
+        bas.addWidget(self.grafik_ozel_kapat)
         bas.addStretch()
         self.segment = Segment(["5 dk", "1 sa", "24 sa"])
-        self.segment.secildi.connect(lambda _: self.veri_yenile())
+        self.segment.secildi.connect(self._segment_degisti)
         bas.addWidget(self.segment)
         ana.addLayout(bas)
         ana.addSpacing(8)
@@ -246,6 +254,7 @@ class Pencere(QWidget):
         sayfa = KesintiDetayi(dict(k), self.depo)
         sayfa.geri_istendi.connect(self._geri)
         sayfa.ag_secildi.connect(self._ag_detay_ac)
+        sayfa.grafik_istendi.connect(self._grafikte_goster)
         self._detay_ac(sayfa)
 
     def _ag_secildi(self, satir):
@@ -253,6 +262,31 @@ class Pencere(QWidget):
 
     def _kesinti_secildi(self, k):
         self._kesinti_detay_ac(k)
+
+    def _segment_degisti(self, _):
+        self._ozel_grafik = None
+        self._grafik_ozel_guncelle()
+        self.veri_yenile()
+
+    def _grafik_ozel_kapat(self):
+        self._ozel_grafik = None
+        self._grafik_ozel_guncelle()
+        self.veri_yenile()
+
+    def _grafik_ozel_guncelle(self):
+        var = self._ozel_grafik is not None
+        self.grafik_ozel_et.setVisible(var)
+        self.grafik_ozel_kapat.setVisible(var)
+        if var:
+            self.grafik_ozel_et.setText(
+                f"Kesinti görünümü · {tema.zaman_metni(self._ozel_grafik[0])}")
+
+    def _grafikte_goster(self, k):
+        self._ozel_grafik = (k["bas"], k["bit"] if k["bit"] is not None
+                             else int(time.time()))
+        self._ana_sayfa()
+        self._grafik_ozel_guncelle()
+        self.veri_yenile()
 
     # ------------------------------------------------------------ çizim
     def _golge_olustur(self):
@@ -358,6 +392,8 @@ class Pencere(QWidget):
     def goster(self):
         if not self.isVisible():
             self._ana_sayfa()
+            self._ozel_grafik = None
+            self._grafik_ozel_guncelle()
         self.veri_yenile()
         if not self.isVisible():
             if self._ilk_gosterim:
@@ -451,15 +487,28 @@ class Pencere(QWidget):
         sn = (300, 3600, 86400)[self.segment.secili]
         etiket_ = ("son 5 dk", "son 1 sa", "son 24 sa")[self.segment.secili]
         son = self.depo.son_zaman() or int(time.time())
-        kova = max(1, sn // 300)
         kesintiler = self.depo.kesintiler(100)
-        t0 = son - sn
-        bantlar = []
-        for k in kesintiler:
-            bit = k["bit"] if k["bit"] is not None else son
-            if bit >= t0 and k["bas"] <= son:
-                bantlar.append((k["bas"], bit))
-        self.grafik.veri_ata(sn, kova, self.depo.kovalar(sn, kova, son), bantlar, son)
+        if self._ozel_grafik is not None:
+            bas, bit = self._ozel_grafik
+            bit = int(bit)
+            sure = max(30, bit - bas)
+            pay = max(90, min(1800, sure))
+            t1 = bit + pay
+            sn_g = max(1, t1 - (bas - pay))
+            kova_g = max(3, int(sn_g / 120))
+            self.grafik.veri_ata(sn_g, kova_g,
+                                 self.depo.kovalar(sn_g, kova_g, t1),
+                                 [(bas, bit)], t1)
+        else:
+            kova = max(1, sn // 300)
+            t0 = son - sn
+            bantlar = []
+            for k in kesintiler:
+                bit = k["bit"] if k["bit"] is not None else son
+                if bit >= t0 and k["bas"] <= son:
+                    bantlar.append((k["bas"], bit))
+            self.grafik.veri_ata(sn, kova, self.depo.kovalar(sn, kova, son),
+                                 bantlar, son)
 
         ist = self.depo.istatistik(sn, son)
         for k in (self.k_ort, self.k_dal, self.k_kayip, self.k_kes):

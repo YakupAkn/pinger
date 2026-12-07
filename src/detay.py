@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel,
 import ag
 import tema
 from tema import font
-from widgets import KesintiListesi, MetinDugme
+from widgets import Grafik, KesintiListesi, MetinDugme
 
 AA = QPainter.RenderHint.Antialiasing
 SOL = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -468,6 +468,7 @@ class KesintiDetayi(_Detay):
     """Tek bir kesintinin zamanı, süresi, nedeni ve ölçüm bağlamı."""
 
     ag_secildi = Signal(str)
+    grafik_istendi = Signal(object)
 
     def __init__(self, k, depo, parent=None):
         super().__init__(parent)
@@ -522,6 +523,28 @@ class KesintiDetayi(_Detay):
         sag_kap.setLayout(sag)
         sh.addWidget(sag_kap, 1)
         self.govde.addWidget(sure_kutu)
+
+        # kesinti çevresindeki gecikme grafiği
+        grafik_bas = QHBoxLayout()
+        grafik_bas.setContentsMargins(2, 6, 0, 0)
+        grafik_bas.addWidget(_etiket("Kesinti çevresindeki gecikme", 13, tema.METIN,
+                                     QFont.Weight.DemiBold))
+        grafik_bas.addStretch()
+        grafik_link = MetinDugme("Ana grafikte göster  →")
+        grafik_link.tiklandi.connect(lambda: self.grafik_istendi.emit(self._k))
+        grafik_bas.addWidget(grafik_link)
+        self.govde.addLayout(grafik_bas)
+
+        self.grafik = Grafik()
+        self.grafik.setFixedHeight(180)
+        self.grafik.nabiz = False
+        self.govde.addWidget(self.grafik)
+        self._mini_veri(depo)
+        grafik_not = _etiket(
+            "Kırmızı bant kesintinin sürdüğü aralığı gösterir; çevresindeki "
+            "ölçümler gecikmenin nasıl değiştiğini anlatır.", 11, tema.SILIK)
+        grafik_not.setWordWrap(True)
+        self.govde.addWidget(grafik_not)
 
         bag = depo.kesinti_baglam(k["bas"], k["bit"])
 
@@ -583,6 +606,17 @@ class KesintiDetayi(_Detay):
             self.govde.addLayout(baglanti)
 
         self.govde.addStretch()
+
+    def _mini_veri(self, depo):
+        """Kesintinin çevresini (± birkaç dk) gösteren grafik verisini yükler."""
+        bit = int(self._bit)
+        sure = max(30, bit - self._bas)
+        pay = max(90, min(1800, sure))
+        t0, t1 = self._bas - pay, bit + pay
+        sn = max(1, t1 - t0)
+        kova = max(3, int(sn / 120))
+        self.grafik.veri_ata(sn, kova, depo.kovalar(sn, kova, t1),
+                             [(self._bas, bit)], t1)
 
     def tik(self):
         if self._suruyor:
