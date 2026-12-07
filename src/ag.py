@@ -1,9 +1,11 @@
 """Ağ bazlı özet: 10 üzerinden puan ve her ağ için ayrı JSON dosyası.
 
 Her ağ 10 puanla başlar; kesinti, paket kaybı, gecikme, dalgalanma (jitter) ve
-Wi-Fi kopmaları puanı düşürür. Puan son 24 saati değerlendirir; bağlantı
-düzeldikçe puan da yükselir. Tüm sayaçlar Depo'daki 'ag' tablosunda birikimli
-tutulur (30 günlük ham ölçüm temizliğinden etkilenmez).
+Wi-Fi kopmaları puanı düşürür. İyi performans (düşük gecikme/jitter, kayıpsız
+ve kesintisiz bağlantı) ise kaybedilen puanın bir kısmını geri kazandırır.
+Puan son 24 saati değerlendirir; bağlantı düzeldikçe puan da yükselir. Tüm
+sayaçlar Depo'daki 'ag' tablosunda birikimli tutulur (30 günlük ham ölçüm
+temizliğinden etkilenmez).
 """
 import hashlib
 import json
@@ -23,6 +25,8 @@ TABAN_SN = 3600      # puanda oranlar en az 1 saatlik izlemeye göre hesaplanır
 
 # (ad, en çok düşülecek puan) - toplam 10
 AGIRLIK = {"kesinti": 4.0, "kayip": 2.0, "gecikme": 1.5, "jitter": 1.5, "wifi": 1.0}
+# İyi performansın geri kazandırabileceği en çok puan (toplam 2)
+KAZANC = {"gecikme": 0.6, "jitter": 0.5, "kayip": 0.5, "kesinti": 0.4}
 
 
 def _sinirla(x, ust):
@@ -61,7 +65,20 @@ def ozet(a, simdi_acik_sn=0):
         # günde 4 Wi-Fi kopması = 1 puan (izlenen süre 1 günden kısaysa 1 gün sayılır)
         "wifi": _sinirla(p["wifi_kopma_n"] / max(gun, 1.0) * 0.25, AGIRLIK["wifi"]),
     }
-    puan = round(max(0.0, 10.0 - sum(ceza.values())), 1)
+
+    # Puanı yükseltenler: yalnızca yeterince izlenmiş ağlarda, iyi değerler için.
+    kazanc = dict.fromkeys(KAZANC, 0.0)
+    if izlenen >= GUVENILIR_SN and p["n"]:
+        if ort is not None:
+            kazanc["gecikme"] = 0.6 if ort <= 25 else 0.3 if ort <= 40 else 0.0
+        if jit is not None:
+            kazanc["jitter"] = 0.5 if jit <= 3 else 0.3 if jit <= 8 else 0.0
+        if kayip is not None:
+            kazanc["kayip"] = 0.5 if p["hata"] == 0 else 0.3 if kayip <= 0.5 else 0.0
+        if kopuk <= 0:
+            kazanc["kesinti"] = 0.4
+
+    puan = round(max(0.0, min(10.0, 10.0 - sum(ceza.values()) + sum(kazanc.values()))), 1)
     return {
         "puan": puan,
         "puan_guvenilir": izlenen >= GUVENILIR_SN,
@@ -80,6 +97,8 @@ def ozet(a, simdi_acik_sn=0):
         "ilk_gorulme": a["ilk"],
         "son_gorulme": a["son"],
         "puan_kirilimi": {k: round(-v, 2) for k, v in ceza.items()},
+        "puan_kazanci": {k: round(v, 2) for k, v in kazanc.items()},
+        "puan_kazanci_toplam": round(sum(kazanc.values()), 2),
     }
 
 

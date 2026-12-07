@@ -68,29 +68,41 @@ def _ms(deger):
 
 
 class PuanDagilimi(QWidget):
-    """10 üzerinden puanın hangi ölçütlerden ne kadar kırıldığını gösteren çubuklar."""
+    """Puanı düşüren (kırmızı) veya yükselten (yeşil) ölçütleri gösteren çubuklar."""
 
     SATIR = 23
     SIRA = [("kesinti", "Kesinti"), ("kayip", "Paket kaybı"),
             ("gecikme", "Gecikme"), ("jitter", "Jitter"), ("wifi", "Wi-Fi kopma")]
+    KAZANC_SIRA = [("gecikme", "Düşük gecikme"), ("jitter", "Az dalgalanma"),
+                   ("kayip", "Kayıpsız"), ("kesinti", "Kesintisiz")]
     RENK = {"kesinti": tema.KOTU, "kayip": tema.UYARI, "gecikme": tema.VURGU,
             "jitter": tema.VURGU, "wifi": tema.UYARI}
 
-    def __init__(self, kirilim, parent=None):
+    def __init__(self, degerler, mod="ceza", parent=None):
         super().__init__(parent)
-        self._kirilim = kirilim or {}
-        self.setMinimumHeight(self.SATIR * len(self.SIRA))
+        self._degerler = degerler or {}
+        self._mod = mod
+        self._satirlar = self.KAZANC_SIRA if mod == "kazanc" else self.SIRA
+        self.setMinimumHeight(self.SATIR * len(self._satirlar))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(AA)
         w = self.width()
-        for i, (anahtar, ad) in enumerate(self.SIRA):
+        kazanc = self._mod == "kazanc"
+        for i, (anahtar, ad) in enumerate(self._satirlar):
             y = i * self.SATIR
-            ceza = max(0.0, -float(self._kirilim.get(anahtar, 0.0)))
-            ust = ag.AGIRLIK[anahtar]
-            renk = self.RENK[anahtar]
+            if kazanc:
+                deger = max(0.0, float(self._degerler.get(anahtar, 0.0)))
+                ust = ag.KAZANC[anahtar]
+                renk = tema.IYI
+                isaret = "+"
+            else:
+                deger = max(0.0, -float(self._degerler.get(anahtar, 0.0)))
+                ust = ag.AGIRLIK[anahtar]
+                renk = self.RENK[anahtar]
+                isaret = "−"
             p.setFont(font(11))
             p.setPen(tema.SOLUK)
             p.drawText(QRectF(0, y, 92, self.SATIR), SOL, ad)
@@ -100,15 +112,15 @@ class PuanDagilimi(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(255, 255, 255, 18))
             p.drawRoundedRect(yol, 2, 2)
-            if ceza > 0:
-                dolgu = QRectF(x0, yol.top(), (x1 - x0) * min(1.0, ceza / ust), 4)
+            if deger > 0:
+                dolgu = QRectF(x0, yol.top(), (x1 - x0) * min(1.0, deger / ust), 4)
                 p.setBrush(renk)
                 p.drawRoundedRect(dolgu, 2, 2)
 
             p.setFont(font(11, QFont.Weight.DemiBold))
-            p.setPen(renk if ceza > 0 else tema.SILIK)
+            p.setPen(renk if deger > 0 else tema.SILIK)
             p.drawText(QRectF(w - 46, y, 46, self.SATIR), SAG,
-                       "0" if ceza <= 0 else f"−{ceza:.1f}")
+                       "0" if deger <= 0 else f"{isaret}{deger:.1f}")
         p.end()
 
 
@@ -229,11 +241,20 @@ class AgDetayi(_Detay):
         sol_kap.setFixedWidth(190)
         sh.addWidget(sol_kap)
 
-        sag = QVBoxLayout()
-        sag.setSpacing(4)
-        sag.addWidget(_etiket("PUAN KIRILIMI (son 24 saat)", 10, tema.SOLUK,
-                              QFont.Weight.DemiBold))
-        sag.addWidget(PuanDagilimi(o["puan_kirilimi"]))
+        def bolum(baslik, baslik_rengi, widget):
+            v = QVBoxLayout()
+            v.setSpacing(4)
+            v.addWidget(_etiket(baslik, 10, baslik_rengi, QFont.Weight.DemiBold))
+            v.addWidget(widget)
+            v.addStretch()
+            return v
+
+        sag = QHBoxLayout()
+        sag.setSpacing(20)
+        sag.addLayout(bolum("PUAN DÜŞÜRENLER", tema.SOLUK,
+                            PuanDagilimi(o["puan_kirilimi"], "ceza")), 1)
+        sag.addLayout(bolum("PUAN YÜKSELTENLER", tema.IYI,
+                            PuanDagilimi(o["puan_kazanci"], "kazanc")), 1)
         sag_kap = QWidget()
         sag_kap.setLayout(sag)
         sh.addWidget(sag_kap, 1)
@@ -281,9 +302,10 @@ class AgDetayi(_Detay):
         self.govde.addWidget(liste)
 
         not_metni = _etiket(
-            "Puan 10'dan başlar; son 24 saatteki kesinti oranı, paket kaybı, "
-            "ortalama gecikme, jitter ve Wi-Fi kopmaları puanı düşürür. "
-            "Bağlantı düzeldikçe puan yükselir.", 11, tema.SILIK)
+            "Puan 10'dan başlar. Son 24 saatteki kesinti oranı, paket kaybı, "
+            "ortalama gecikme, jitter ve Wi-Fi kopmaları puanı düşürür; düşük "
+            "gecikme, az dalgalanma, kayıpsız ve kesintisiz bağlantı puanı geri "
+            "kazandırır (en çok +2 puan, toplam 10 ile sınırlı).", 11, tema.SILIK)
         not_metni.setWordWrap(True)
         self.govde.addWidget(not_metni)
         self.govde.addStretch()
