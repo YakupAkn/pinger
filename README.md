@@ -32,6 +32,9 @@ Ag (Wi-Fi) takibi
   oranina gore toplam izleme suresini hesaplar. "‹ Geri" ya da Esc ile donulur.
 - Detay sayfalarindaki "Disa aktar" menusuyle tek bir ag veya tek bir kesinti
   CSV, JSON ya da HTML olarak kaydedilir; CSV dosyasi Excel icin UTF-8 BOM ile yazilir.
+- Liste ustundeki filtre cubugunda metin aramasi (ag, neden, tarih), neden ve tarih
+  araligi filtresi ile siralama (en yeni/eski/uzun; aglarda puan ve son gorulme) vardir.
+  Aglar sekmesinde neden filtresi, o nedenle kesinti yasamis aglari gosterir.
 
 Guncelleme
 ----------

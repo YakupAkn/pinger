@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QStackedWidget,
 import ag
 import tema
 from detay import AgDetayi, KesintiDetayi
+from filtre import FiltreCubugu, SIRA_AG, SIRA_KESINTI
 from tema import alfali, font
 from widgets import (AgListesi, Grafik, HedefListesi, Kart, KapatDugme, KesintiListesi,
                      Logo, MetinDugme, Rozet, Segment)
@@ -192,7 +193,12 @@ class Pencere(QWidget):
         self.rapor.tiklandi.connect(self.rapor_istendi)
         kb.addWidget(self.rapor)
         ana.addLayout(kb)
-        ana.addSpacing(6)
+        ana.addSpacing(8)
+
+        self.filtre = FiltreCubugu()
+        self.filtre.degisti.connect(self.veri_yenile)
+        ana.addWidget(self.filtre)
+        ana.addSpacing(8)
 
         self.liste = KesintiListesi()
         self.liste.secildi.connect(self._kesinti_secildi)
@@ -217,6 +223,7 @@ class Pencere(QWidget):
         return alan
 
     def _alt_degisti(self, i):
+        self.filtre.sira.secenekleri_ata(SIRA_AG if i == 1 else SIRA_KESINTI)
         self.alan.setVisible(i == 0)
         self.ag_alan.setVisible(i == 1)
         self.veri_yenile()
@@ -532,8 +539,16 @@ class Pencere(QWidget):
         else:
             self.k_kes.ata(tema.sure_metni(ks), "", tema.KOTU if ks >= 60 else tema.UYARI)
 
-        self.liste.ata(kesintiler)
-        self.kes_sayi.setText(f"{len(kesintiler)} kayıt" if kesintiler else "")
+        goster = self.filtre.kesintileri(kesintiler)
+        if self.filtre.etkin:
+            self.liste.bos_ata("Filtreye uyan kesinti yok",
+                               "Arama veya filtreleri değiştirmeyi dene.")
+            self.kes_sayi.setText(f"{len(goster)} / {len(kesintiler)} kayıt")
+        else:
+            self.liste.bos_ata("Kayıtlı kesinti yok",
+                               "Pinger arka planda izlemeye devam ediyor.")
+            self.kes_sayi.setText(f"{len(kesintiler)} kayıt" if kesintiler else "")
+        self.liste.ata(goster)
         self._ag_listesi_yenile()
 
     def _ag_listesi_yenile(self):
@@ -544,5 +559,15 @@ class Pencere(QWidget):
             ac = acik[1] if acik and acik[0] == ssid else 0
             satirlar.append({"ag": ssid, "ozet": ag.ozet(a, ac), "aktif": ssid == aktif,
                              "son": a["son"] or 0})
-        satirlar.sort(key=lambda r: (not r["aktif"], -r["son"]))
+        toplam = len(satirlar)
+        neden = self.filtre.neden.veri
+        kesintiler = self.depo.kesintiler(100000) if neden != "hepsi" else []
+        satirlar = self.filtre.aglari(satirlar, kesintiler)
+        self.ag_liste.bos_ata("Filtreye uyan ağ yok" if self.filtre.etkin
+                              else "Henüz ağ verisi yok")
         self.ag_liste.ata(satirlar)
+        if self.alt_segment.secili == 1:
+            if self.filtre.etkin:
+                self.kes_sayi.setText(f"{len(satirlar)} / {toplam} ağ")
+            else:
+                self.kes_sayi.setText(f"{toplam} ağ" if toplam else "")

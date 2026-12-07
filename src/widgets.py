@@ -310,9 +310,14 @@ class KesintiListesi(QWidget):
         super().__init__(parent)
         self._veri = []
         self._ustte = -1
+        self._bos_metin = ("Kayıtlı kesinti yok",
+                           "Pinger arka planda izlemeye devam ediyor.")
         self.setMouseTracking(True)
         self.setToolTip("Ayrıntı için bir kesintiye tıklayın")
         self.setMinimumHeight(self.SATIR)
+
+    def bos_ata(self, baslik, alt):
+        self._bos_metin = (baslik, alt)
 
     def ata(self, veri):
         self._veri = veri
@@ -418,11 +423,10 @@ class KesintiListesi(QWidget):
         p.drawPath(yol)
         p.setFont(font(14, QFont.Weight.DemiBold))
         p.setPen(tema.METIN)
-        p.drawText(QRectF(0, cy + 22, w, 20), ORTA, "Kayıtlı kesinti yok")
+        p.drawText(QRectF(0, cy + 22, w, 20), ORTA, self._bos_metin[0])
         p.setFont(font(12))
         p.setPen(tema.SOLUK)
-        p.drawText(QRectF(0, cy + 42, w, 18), ORTA,
-                   "Pinger arka planda izlemeye devam ediyor.")
+        p.drawText(QRectF(0, cy + 42, w, 18), ORTA, self._bos_metin[1])
 
 
 class AgListesi(QWidget):
@@ -434,9 +438,13 @@ class AgListesi(QWidget):
         super().__init__(parent)
         self._veri = []
         self._ustte = -1
+        self._bos_metin = "Henüz ağ verisi yok"
         self.setMouseTracking(True)
         self.setToolTip("Ayrıntı için bir ağa tıklayın")
         self.setMinimumHeight(self.SATIR)
+
+    def bos_ata(self, metin):
+        self._bos_metin = metin
 
     def ata(self, veri):
         self._veri = veri
@@ -484,7 +492,7 @@ class AgListesi(QWidget):
         if not self._veri:
             p.setFont(font(13))
             p.setPen(tema.SOLUK)
-            p.drawText(QRectF(0, 0, w, self.height()), ORTA, "Henüz ağ verisi yok")
+            p.drawText(QRectF(0, 0, w, self.height()), ORTA, self._bos_metin)
             return
         for i, r in enumerate(self._veri):
             y = i * self.SATIR
