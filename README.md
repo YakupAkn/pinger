@@ -37,6 +37,8 @@ Ag (Wi-Fi) takibi
   Aglar sekmesinde neden filtresi, o nedenle kesinti yasamis aglari gosterir.
 - Kesinti detayinda o kesintiye not eklenebilir ("ISS kaynakli", "modem resetlendi" gibi);
   not kesinti listesinde de gorunur ve disa aktarima dahil edilir.
+- Kesinti detayinda "Kesinti kaynagi (nerde koptu?)" cubugu, kesinti sirasindaki olcumlere
+  bakarak sorunun yerel agda (modem yanit vermedi) mi yoksa internette mi oldugunu gosterir.
 - Tepsi menusundeki "Haftalik ozeti goster" son 7 gunun kesinti ve ag ozetini acar.
   "Haftalik ozet bildirimi" acikken her pazartesi 09:00'den sonra ilk calismada
   kisa bir tepsi bildirimi gosterilir; ayar ayarlar.json icinde saklanir.
@@ -51,9 +53,11 @@ Guncelleme
 ----------
 - Pinger acilistan 15 sn sonra ve sonra her 6 saatte GitHub'daki en son release'i kontrol eder
   (src/surum.py'deki SURUM ile karsilastirir; yalnizca GitHub'a istek atar, baska veri gondermez).
-- Yeni surum varsa tepsi bildirimi gelir ve surum aciklamasi (release notlari) penceresi acilir:
-  "Guncelle" ya da "Daha sonra hatirlat" (24 saat sonra tekrar sorar). Tepsi menusunde
-  "Guncelleme var" ve "Guncellemeleri denetle" girdileri vardir.
+- Yeni surum varsa tepsi bildirimi gelir ve 3 asamali guncelleme sihirbazi acilir:
+  1) surum notlari + karar ("Guncelleye devam et", "Daha sonra hatirlat" (24 saat) veya
+  "Bu surumu atla"), 2) indirme ilerlemesi (hata olursa "Tekrar dene"), 3) yeniden baslatma
+  onayi ("Simdi yeniden baslat" / "Daha sonra baslat"). Tepsi menusunde "Guncelleme var" ve
+  "Guncellemeleri denetle" girdileri vardir.
 - Guncelle: Windows kurulumunda pinger-setup.exe sessizce calistirilir ve Pinger tepside yeniden baslar;
   Windows portable ve Linux'ta ikili dosya degistirilip yeniden baslatilir. Indirilen dosyanin SHA-256 degeri
   release'in "digest" bilgisiyle dogrulanir. Kaynaktan calistirirken sadece release sayfasi acilir.
