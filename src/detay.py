@@ -3,14 +3,18 @@
 Kesintiler / Ağlar listesindeki bir satıra tıklanınca ana pencerenin içinde
 açılan, geri dönülebilen detay sayfaları.
 """
+import os
 import time
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel,
-                               QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtCore import (QPointF, QRectF, QStandardPaths, Qt, QUrl,
+                            Signal)
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen
+from PySide6.QtWidgets import (QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+                               QLabel, QMenu, QMessageBox, QScrollArea,
+                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 import ag
+import rapor
 import tema
 from tema import font
 from widgets import Grafik, KesintiListesi, MetinDugme
@@ -31,6 +35,14 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
 
 KART_QSS = ("QFrame#kart { background: rgba(255,255,255,0.035);"
             " border: 1px solid rgba(255,255,255,0.07); border-radius: 14px; }")
+
+AKTAR_QSS = """
+QToolButton { background: rgba(255,255,255,0.06); color: #F3F6FA;
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+    padding: 5px 12px; font-size: 12px; font-weight: 600; }
+QToolButton:hover { background: rgba(255,255,255,0.12); }
+QToolButton::menu-indicator { image: none; width: 0; }
+"""
 
 
 def _etiket(metin, piksel, renk, agirlik=QFont.Weight.Normal):
@@ -283,6 +295,7 @@ class _Detay(QWidget):
         self.geri.tiklandi.connect(self.geri_istendi)
         ust.addWidget(self.geri)
         ust.addStretch()
+        self.ust = ust
         dis.addLayout(ust)
         dis.addSpacing(10)
 
@@ -326,6 +339,53 @@ class _Detay(QWidget):
             tut.setColumnStretch(s, 1)
         self.govde.addLayout(tut)
 
+    # ---------------------------------------------------------- dışa aktarma
+    def _disa_aktar_kur(self, tur, nesne, depo):
+        self._aktar_tur, self._aktar_nesne, self._aktar_depo = tur, nesne, depo
+        self.aktar = QToolButton()
+        self.aktar.setText("Dışa aktar  ▾")
+        self.aktar.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.aktar.setStyleSheet(AKTAR_QSS)
+        self.aktar.setToolTip("Bu kaydı CSV, JSON veya HTML olarak kaydet")
+        self.aktar.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(self.aktar)
+        for bicim, ad in rapor.BICIMLER.items():
+            eylem = menu.addAction(f"{ad} olarak kaydet")
+            eylem.triggered.connect(lambda _=False, b=bicim: self._aktar(b))
+        self.aktar.setMenu(menu)
+        self.ust.addWidget(self.aktar)
+
+    def _aktar(self, bicim):
+        try:
+            ad, icerik = rapor.disa_aktar(self._aktar_tur, self._aktar_nesne,
+                                          self._aktar_depo, bicim)
+        except Exception as hata:  # beklenmeyen veri durumunda kullanıcıyı bilgilendir
+            QMessageBox.warning(self, "Dışa aktarılamadı", str(hata))
+            return
+        klasor = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DocumentsLocation) or ""
+        yol, _ = QFileDialog.getSaveFileName(
+            self, "Dışa aktar", os.path.join(klasor, ad),
+            f"{rapor.BICIMLER[bicim]} (*.{bicim})")
+        if not yol:
+            return
+        try:
+            with open(yol, "w", encoding="utf-8", newline="") as f:
+                f.write(icerik)
+        except OSError as hata:
+            QMessageBox.warning(self, "Kaydedilemedi", str(hata))
+            return
+
+        kutu = QMessageBox(self)
+        kutu.setWindowTitle("Dışa aktarıldı")
+        kutu.setText(f"{os.path.basename(yol)} kaydedildi.")
+        kutu.setInformativeText(yol)
+        ac = kutu.addButton("Dosyayı aç", QMessageBox.ButtonRole.AcceptRole)
+        kutu.addButton(QMessageBox.StandardButton.Ok)
+        kutu.exec()
+        if kutu.clickedButton() is ac:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(yol))
+
 
 class AgDetayi(_Detay):
     """Bir Wi-Fi ağının puanı, ölçümleri ve kesinti geçmişi."""
@@ -350,6 +410,7 @@ class AgDetayi(_Detay):
             f"İlk görülme {tema.zaman_metni(a['ilk'])}  ·  "
             f"Son görülme {tema.zaman_metni(a['son'])}")
         self.alt.setText(alt)
+        self._disa_aktar_kur("ag", ssid, depo)
 
         # puan ve kırılımı
         skor = QFrame()
@@ -482,6 +543,7 @@ class KesintiDetayi(_Detay):
         self.baslik.setText("Kesinti ayrıntısı")
         neden_metni = tema.NEDEN_ETIKET.get(neden, "Bağlantı koptu")
         self.alt.setText(neden_metni + (f"  ·  {ag_adi}" if ag_adi else ""))
+        self._disa_aktar_kur("kesinti", self._k, depo)
 
         # büyük süre kartı
         sure_kutu = QFrame()

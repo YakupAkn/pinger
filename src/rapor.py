@@ -1,5 +1,9 @@
-"""Kesinti raporu: servis sağlayıcıya göndermeye uygun, tek dosyalık HTML."""
+"""Kesinti raporu ve tek kayıt dışa aktarma (CSV/JSON/HTML)."""
+import csv
 import html
+import io
+import json
+import re
 import time
 
 import ag
@@ -116,3 +120,216 @@ def olustur(depo):
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             "<title>Pinger - Bağlantı raporu</title><style>" + CSS + "</style></head>"
             "<body><div class=\"sayfa\">" + govde + "</div></body></html>")
+
+
+# =============================================================== dışa aktarma
+BICIMLER = {"csv": "CSV", "json": "JSON", "html": "HTML"}
+
+
+def _slug(metin):
+    s = "".join(c if c.isalnum() else "-" for c in (metin or "").lower())
+    s = re.sub(r"-+", "-", s).strip("-")
+    return s or "kayit"
+
+
+def _zaman(ts):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))
+
+
+def _csv(satirlar):
+    """Excel'in Türkçe karakterleri doğru açması için BOM ekler."""
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator="\r\n").writerows(satirlar)
+    return "\ufeff" + buf.getvalue()
+
+
+def ag_verisi(ssid, depo):
+    """Bir ağın özeti ve kesinti geçmişi (dışa aktarma için)."""
+    a = depo.ag_sayaclari().get(ssid)
+    if not a:
+        return None
+    acik = depo.acik_kesinti_bilgisi()
+    acik_sn = acik[1] if acik and acik[0] == ssid else 0
+    return {"ag": ssid, "olusturma": int(time.time()),
+            "ozet": ag.ozet(a, acik_sn), "kesintiler": depo.kesintiler_ag(ssid)}
+
+
+def kesinti_verisi(k, depo):
+    """Tek bir kesintinin bağlamıyla birlikte dışa aktarma kaydı."""
+    bas = k["bas"]
+    bit = int(time.time()) if k.get("bit") is None else k["bit"]
+    bag = depo.kesinti_baglam(bas, k.get("bit"))
+    neden = k.get("neden", "bilinmiyor")
+
+    def yanit(v):
+        if not v:
+            return None
+        return {"zaman": v[0], "ms": round(v[1], 1)}
+
+    return {"ag": k.get("ag"), "baslangic": bas,
+            "bitis": None if k.get("bit") is None else k["bit"],
+            "sure_sn": bit - bas, "suruyor": k.get("bit") is None,
+            "neden": neden, "neden_aciklama": NEDEN.get(neden, NEDEN["bilinmiyor"]),
+            "onceki_olcum": yanit(bag["onceki"]), "sonraki_olcum": yanit(bag["sonraki"]),
+            "olcum_sayisi": bag["olcum"], "yanitsiz_olcum": bag["yanitsiz"],
+            "olusturma": int(time.time())}
+
+
+def _ag_satirlari(veri):
+    o = veri["ozet"]
+    dusuren = "; ".join(f"{k} {v:.2f}" for k, v in o["puan_kirilimi"].items() if v)
+    yukselten = "; ".join(f"{k} +{v:.2f}" for k, v in o["puan_kazanci"].items() if v)
+    return {
+        "ag": veri["ag"], "puan": o["puan"],
+        "izlenen_saat": o["izlenen_saat"], "kopuk_saat": o["kopuk_saat"],
+        "kopuk_yuzde": o["kopuk_yuzde"], "kesinti_sayisi": o["kesinti_sayisi"],
+        "ortalama_ping_ms": o["ortalama_ping_ms"], "jitter_ms": o["jitter_ms"],
+        "paket_kaybi_yuzde": o["paket_kaybi_yuzde"],
+        "puan_dusurenler": dusuren, "puan_yukseltenler": yukselten,
+    }
+
+
+def _ag_csv(veri):
+    s = _ag_satirlari(veri)
+    basliklar = list(s) + ["kesinti_baslangic", "kesinti_bitis", "kesinti_sure_sn",
+                           "kesinti_neden"]
+    satirlar = [basliklar]
+    kayitlar = veri["kesintiler"] or [None]
+    for k in kayitlar:
+        satir = [s[b] for b in s]
+        if k is None:
+            satir += ["", "", "", ""]
+        else:
+            bit = k["bit"] if k["bit"] is not None else int(time.time())
+            satir += [_zaman(k["bas"]),
+                      "sürüyor" if k["bit"] is None else _zaman(bit),
+                      bit - k["bas"], k["neden"]]
+        satirlar.append(satir)
+    return _csv(satirlar)
+
+
+def _ag_json(veri):
+    return json.dumps(veri, ensure_ascii=False, indent=2)
+
+
+def _kesinti_csv(veri):
+    o = veri["onceki_olcum"] or {}
+    s = veri["sonraki_olcum"] or {}
+    basliklar = ["ag", "baslangic", "bitis", "sure_sn", "suruyor", "neden",
+                 "neden_aciklama", "onceki_olcum_ms", "onceki_olcum_zamani",
+                 "sonraki_olcum_ms", "sonraki_olcum_zamani", "olcum_sayisi",
+                 "yanitsiz_olcum"]
+    satir = [veri["ag"] or "", _zaman(veri["baslangic"]),
+             "sürüyor" if veri["suruyor"] else _zaman(veri["bitis"]),
+             veri["sure_sn"], "evet" if veri["suruyor"] else "hayır", veri["neden"],
+             veri["neden_aciklama"], o.get("ms", ""),
+             _zaman(o["zaman"]) if o else "", s.get("ms", ""),
+             _zaman(s["zaman"]) if s else "", veri["olcum_sayisi"],
+             veri["yanitsiz_olcum"]]
+    return _csv([basliklar, satir])
+
+
+def _kesinti_json(veri):
+    return json.dumps(veri, ensure_ascii=False, indent=2)
+
+
+def _html_sayfa(baslik, alt, govde):
+    return ("<!doctype html><html lang=\"tr\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            "<title>" + html.escape(baslik) + "</title><style>" + CSS +
+            "</style></head><body><div class=\"sayfa\"><h1>" + html.escape(baslik) +
+            "</h1><div class=\"alt\">" + html.escape(alt) + "</div>" + govde +
+            '<div class="not">Pinger tarafından oluşturuldu · ' +
+            html.escape(_zaman(int(time.time()))) + "</div></div></body></html>")
+
+
+def _kutu(baslik, deger):
+    return '<div class="kutu"><span>%s</span><b>%s</b></div>' % (
+        html.escape(baslik), html.escape(deger))
+
+
+def _ag_html(veri):
+    o = veri["ozet"]
+    kayitlar = veri["kesintiler"]
+    satirlar = []
+    for k in kayitlar:
+        bit = k["bit"] if k["bit"] is not None else int(time.time())
+        satirlar.append(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+                _zaman(k["bas"]),
+                "sürüyor" if k["bit"] is None else _zaman(bit),
+                html.escape(tema.sure_metni(bit - k["bas"])),
+                html.escape(NEDEN.get(k["neden"], NEDEN["bilinmiyor"]))))
+    tablo = ("<h2>Kesintiler</h2><table><tr><th>BAŞLANGIÇ</th><th>BİTİŞ</th>"
+             "<th>SÜRE</th><th>OLASI NEDEN</th></tr>" + "".join(satirlar) +
+             "</table>") if satirlar else (
+             "<h2>Kesintiler</h2><div class=\"bos\">Bu ağda kayıtlı kesinti yok.</div>")
+
+    def ms(v):
+        return "—" if v is None else f"{v:.0f} ms"
+
+    govde = ('<div class="ozet">'
+             + _kutu("PUAN", tema.puan_metni(o["puan"]) + " / 10")
+             + _kutu("ORT. PING", ms(o["ortalama_ping_ms"]))
+             + _kutu("JITTER", ms(o["jitter_ms"]))
+             + _kutu("KESİNTİ", str(o["kesinti_sayisi"]))
+             + "</div>"
+             + '<div class="ozet">'
+             + _kutu("İZLENEN", f'{o["izlenen_saat"]:.1f} sa')
+             + _kutu("KOPUK", f'{o["kopuk_saat"]:.1f} sa (%{o["kopuk_yuzde"]:.1f})')
+             + _kutu("EN UZUN", tema.sure_metni(o["en_uzun_kesinti_sn"]))
+             + _kutu("PAKET KAYBI", "—" if o["paket_kaybi_yuzde"] is None
+                     else f'{o["paket_kaybi_yuzde"]:.1f} %')
+             + "</div>" + tablo)
+    return _html_sayfa(f"{veri['ag']} · ağ raporu",
+                       "Son 24 saat değerlendirmesi", govde)
+
+
+def _kesinti_html(veri):
+    o = veri["onceki_olcum"]
+    s = veri["sonraki_olcum"]
+
+    def ms(v):
+        return "—" if not v else f'{v["ms"]:.0f} ms'
+
+    def zaman(v):
+        return "—" if not v else _zaman(v["zaman"])
+
+    govde = ('<div class="ozet">'
+             + _kutu("SÜRE", tema.sure_metni(veri["sure_sn"]))
+             + _kutu("DURUM", "Sürüyor" if veri["suruyor"] else "Sonlandı")
+             + _kutu("AĞ", veri["ag"] or "—")
+             + _kutu("ÖLÇÜM", str(veri["olcum_sayisi"]))
+             + "</div>"
+             + "<h2>Zaman çizelgesi</h2><table>"
+             + "<tr><th>OLAY</th><th>ZAMAN</th><th>GECİKME</th></tr>"
+             + "<tr><td>Kesinti öncesi son yanıt</td><td>" + zaman(o) +
+             "</td><td>" + ms(o) + "</td></tr>"
+             + '<tr class="kirmizi"><td>Kesinti başlangıcı</td><td>' +
+             _zaman(veri["baslangic"]) + "</td><td>—</td></tr>"
+             + ('<tr class="kirmizi"><td>Hâlâ sürüyor</td><td>—</td><td>—</td></tr>'
+                if veri["suruyor"] else
+                '<tr class="kirmizi"><td>Kesinti bitişi</td><td>' +
+                _zaman(veri["bitis"]) + "</td><td>—</td></tr>")
+             + "<tr><td>Kesinti sonrası ilk yanıt</td><td>" + zaman(s) +
+             "</td><td>" + ms(s) + "</td></tr></table>"
+             + "<h2>Olası neden</h2><p>" + html.escape(veri["neden_aciklama"]) +
+             "</p>")
+    return _html_sayfa("Kesinti ayrıntısı", _zaman(veri["baslangic"]), govde)
+
+
+def disa_aktar(tur, nesne, depo, bicim):
+    """(dosya adı, dosya içeriği) döndürür. tur: 'ag' veya 'kesinti'."""
+    if tur == "ag":
+        veri = ag_verisi(nesne, depo)
+        if veri is None:
+            raise ValueError("Bu ağa ait veri bulunamadı.")
+        taban = "pinger-ag-" + _slug(nesne)
+        uret = {"csv": _ag_csv, "json": _ag_json, "html": _ag_html}[bicim]
+    else:
+        veri = kesinti_verisi(nesne, depo)
+        taban = "pinger-kesinti-" + time.strftime(
+            "%Y%m%d-%H%M", time.localtime(veri["baslangic"]))
+        uret = {"csv": _kesinti_csv, "json": _kesinti_json,
+                "html": _kesinti_html}[bicim]
+    return f"{taban}.{bicim}", uret(veri)

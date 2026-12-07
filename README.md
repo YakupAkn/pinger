@@ -30,6 +30,8 @@ Ag (Wi-Fi) takibi
   olcum istatistikleri, o agin kesinti gecmisi ve kullanim uygunlugu (oyun, gorusme,
   4K video, gunluk kullanim) gosterilir. "100 dakikalik film" tahmini, kesinti
   oranina gore toplam izleme suresini hesaplar. "‹ Geri" ya da Esc ile donulur.
+- Detay sayfalarindaki "Disa aktar" menusuyle tek bir ag veya tek bir kesinti
+  CSV, JSON ya da HTML olarak kaydedilir; CSV dosyasi Excel icin UTF-8 BOM ile yazilir.
 
 Guncelleme
 ----------
