@@ -4,9 +4,10 @@ import os
 import sys
 import time
 
-from PySide6.QtCore import QPointF, QStandardPaths, Qt, QUrl
+from PySide6.QtCore import QPointF, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QFileDialog, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import (QApplication, QFileDialog, QMenu, QMessageBox,
+                               QSystemTrayIcon)
 
 import ag
 import rapor
@@ -70,6 +71,10 @@ class Uygulama:
         self.a_ac = self._eylem("Pinger'ı aç", self.pencere.goster)
         self.a_dur = self._eylem("Duraklat", self.duraklat_degistir)
         self._eylem("Raporu dışa aktar…", self.rapor_kaydet)
+        self.a_ozet = self._eylem("Haftalık özeti göster", self.haftalik_ozet_goster)
+        self.a_ozet_bildirim = self._eylem("Haftalık özet bildirimi",
+                                           self.ozet_bildirim_degistir)
+        self.a_ozet_bildirim.setCheckable(True)
         self._eylem("Ağ dosyalarını aç", self.ag_klasorunu_ac)
         self.a_guncelleme = self._eylem("Güncelleme var", lambda: None)
         self._eylem("Güncellemeleri denetle", lambda: self.guncelleme.kontrol(elle=True))
@@ -89,6 +94,12 @@ class Uygulama:
         self.olcucu.yeni_olcum.connect(self.olcum_geldi)
         self.olcucu.start()
 
+        self._ozet_tik = QTimer()
+        self._ozet_tik.setInterval(30 * 60 * 1000)
+        self._ozet_tik.timeout.connect(self._haftalik_ozet_kontrol)
+        self._ozet_tik.start()
+        QTimer.singleShot(5000, self._haftalik_ozet_kontrol)
+
         if not tray_modu or not tray_var:
             self.pencere.goster()
 
@@ -102,6 +113,41 @@ class Uygulama:
         self.a_dur.setText("Devam et" if self.duraklatildi else "Duraklat")
         self.a_basla.setText("Windows başlangıcından kaldır" if sistem.baslangicta_mi()
                              else "Windows başlangıcına ekle")
+        self.a_ozet_bildirim.setChecked(
+            sistem.ayar_oku().get("haftalik_ozet", True))
+
+    # ------------------------------------------------------------ haftalık özet
+    def _haftalik_ozet_kontrol(self):
+        """Haftada bir (pazartesi 09:00 sonrası) özet bildirimi gösterir."""
+        simdi = time.time()
+        lt = time.localtime(simdi)
+        pazartesi = (simdi - (lt.tm_wday * 86400 + lt.tm_hour * 3600
+                              + lt.tm_min * 60 + lt.tm_sec) + 9 * 3600)
+        if simdi < pazartesi:
+            return
+        anahtar = time.strftime("%Y-%m-%d", time.localtime(pazartesi))
+        ayar = sistem.ayar_oku()
+        if ayar.get("son_haftalik_ozet") == anahtar:
+            return
+        if not ayar.get("haftalik_ozet", True):
+            return
+        m = rapor.haftalik_ozet_metni(self.depo)
+        self.tray.showMessage(m["baslik"], m["kisa"],
+                              QSystemTrayIcon.MessageIcon.Information, 10000)
+        sistem.ayar_yaz(son_haftalik_ozet=anahtar)
+
+    def haftalik_ozet_goster(self):
+        m = rapor.haftalik_ozet_metni(self.depo)
+        kutu = QMessageBox(self.pencere if self.pencere.isVisible() else None)
+        kutu.setWindowTitle("Pinger · Haftalık özet")
+        kutu.setIcon(QMessageBox.Icon.Information)
+        kutu.setText(m["kisa"])
+        kutu.setDetailedText(m["uzun"])
+        kutu.exec()
+
+    def ozet_bildirim_degistir(self):
+        ayar = sistem.ayar_oku()
+        sistem.ayar_yaz(haftalik_ozet=not ayar.get("haftalik_ozet", True))
 
     # ------------------------------------------------------------ ölçüm akışı
     def olcum_geldi(self, o):

@@ -170,6 +170,7 @@ def kesinti_verisi(k, depo):
             "bitis": None if k.get("bit") is None else k["bit"],
             "sure_sn": bit - bas, "suruyor": k.get("bit") is None,
             "neden": neden, "neden_aciklama": NEDEN.get(neden, NEDEN["bilinmiyor"]),
+            "not": k.get("not") or "",
             "onceki_olcum": yanit(bag["onceki"]), "sonraki_olcum": yanit(bag["sonraki"]),
             "olcum_sayisi": bag["olcum"], "yanitsiz_olcum": bag["yanitsiz"],
             "olusturma": int(time.time())}
@@ -216,13 +217,13 @@ def _kesinti_csv(veri):
     o = veri["onceki_olcum"] or {}
     s = veri["sonraki_olcum"] or {}
     basliklar = ["ag", "baslangic", "bitis", "sure_sn", "suruyor", "neden",
-                 "neden_aciklama", "onceki_olcum_ms", "onceki_olcum_zamani",
+                 "neden_aciklama", "not", "onceki_olcum_ms", "onceki_olcum_zamani",
                  "sonraki_olcum_ms", "sonraki_olcum_zamani", "olcum_sayisi",
                  "yanitsiz_olcum"]
     satir = [veri["ag"] or "", _zaman(veri["baslangic"]),
              "sürüyor" if veri["suruyor"] else _zaman(veri["bitis"]),
              veri["sure_sn"], "evet" if veri["suruyor"] else "hayır", veri["neden"],
-             veri["neden_aciklama"], o.get("ms", ""),
+             veri["neden_aciklama"], veri["not"], o.get("ms", ""),
              _zaman(o["zaman"]) if o else "", s.get("ms", ""),
              _zaman(s["zaman"]) if s else "", veri["olcum_sayisi"],
              veri["yanitsiz_olcum"]]
@@ -314,7 +315,9 @@ def _kesinti_html(veri):
              + "<tr><td>Kesinti sonrası ilk yanıt</td><td>" + zaman(s) +
              "</td><td>" + ms(s) + "</td></tr></table>"
              + "<h2>Olası neden</h2><p>" + html.escape(veri["neden_aciklama"]) +
-             "</p>")
+             "</p>"
+             + ("<h2>Not</h2><p>" + html.escape(veri["not"]) + "</p>"
+                if veri.get("not") else ""))
     return _html_sayfa("Kesinti ayrıntısı", _zaman(veri["baslangic"]), govde)
 
 
@@ -333,3 +336,75 @@ def disa_aktar(tur, nesne, depo, bicim):
         uret = {"csv": _kesinti_csv, "json": _kesinti_json,
                 "html": _kesinti_html}[bicim]
     return f"{taban}.{bicim}", uret(veri)
+
+
+# =============================================================== haftalık özet
+GUNLER = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
+
+
+def haftalik_ozet(depo, gun=7):
+    """Son N günün kesinti ve ağ özeti."""
+    simdi = int(time.time())
+    t0 = simdi - gun * 86400
+    kesintiler = [k for k in depo.kesintiler(100000)
+                  if (k["bit"] if k["bit"] is not None else simdi) >= t0]
+
+    toplam, en_uzun = 0, 0
+    gunler = {}
+    for k in kesintiler:
+        bas = max(k["bas"], t0)
+        bit = k["bit"] if k["bit"] is not None else simdi
+        sure = max(0, bit - bas)
+        toplam += sure
+        en_uzun = max(en_uzun, sure)
+        anahtar = time.strftime("%Y-%m-%d", time.localtime(bas))
+        gunler[anahtar] = gunler.get(anahtar, 0) + sure
+
+    en_kotu = max(gunler.items(), key=lambda x: x[1]) if gunler else None
+
+    aglar = []
+    for ssid, a in depo.ag_sayaclari().items():
+        o = ag.ozet(a)
+        aglar.append({"ag": ssid, "puan": o["puan"],
+                      "kesinti": o["kesinti_sayisi"],
+                      "guvenilir": o["puan_guvenilir"]})
+    aglar.sort(key=lambda x: -x["puan"])
+
+    return {"gun": gun, "kesinti_sayisi": len(kesintiler), "toplam_sn": toplam,
+            "en_uzun_sn": en_uzun, "en_kotu_gun": en_kotu, "aglar": aglar}
+
+
+def haftalik_ozet_metni(depo, gun=7):
+    """Tepsi bildirimi (kısa) ve elle gösterim (uzun) metinlerini üretir."""
+    o = haftalik_ozet(depo, gun)
+    kisa = f"Son {gun} günde "
+    if not o["kesinti_sayisi"]:
+        kisa += "kesinti yok; bağlantı sorunsuz görünüyor."
+    else:
+        kisa += (f"{o['kesinti_sayisi']} kesinti, toplam "
+                 f"{tema.sure_metni(o['toplam_sn'])}. ")
+        if o["en_kotu_gun"]:
+            tarih, sure = o["en_kotu_gun"]
+            try:
+                ad = GUNLER[time.strptime(tarih, "%Y-%m-%d").tm_wday]
+            except ValueError:
+                ad = tarih
+            kisa += f"En çok {ad} ({tema.sure_metni(sure)})."
+    if o["aglar"]:
+        en_iyi = o["aglar"][0]
+        kisa += f" En iyi ağ {en_iyi['ag']} ({tema.puan_metni(en_iyi['puan'])}/10)."
+
+    satirlar = [f"Son {gun} gün: {o['kesinti_sayisi']} kesinti, "
+                f"toplam {tema.sure_metni(o['toplam_sn'])}"
+                if o["kesinti_sayisi"] else f"Son {gun} günde kesinti yok.",
+                f"En uzun kesinti: {tema.sure_metni(o['en_uzun_sn'])}"
+                if o["en_uzun_sn"] else "En uzun kesinti: yok",
+                ""]
+    if o["aglar"]:
+        satirlar.append("Ağlar (son 24 saat puanı):")
+        for a in o["aglar"][:8]:
+            etiket = "güvenilir" if a["guvenilir"] else "ön değerlendirme"
+            satirlar.append(f"  · {a['ag']}: {tema.puan_metni(a['puan'])}/10 · "
+                            f"{a['kesinti']} kesinti · {etiket}")
+    return {"baslik": "Haftalık özet", "kisa": kisa,
+            "uzun": "\n".join(satirlar).strip()}

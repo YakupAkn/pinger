@@ -10,8 +10,9 @@ from PySide6.QtCore import (QPointF, QRectF, QStandardPaths, Qt, QUrl,
                             Signal)
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QMenu, QMessageBox, QScrollArea,
-                               QSizePolicy, QToolButton, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMenu, QMessageBox,
+                               QScrollArea, QSizePolicy, QToolButton,
+                               QVBoxLayout, QWidget)
 
 import ag
 import rapor
@@ -42,6 +43,13 @@ QToolButton { background: rgba(255,255,255,0.06); color: #F3F6FA;
     padding: 5px 12px; font-size: 12px; font-weight: 600; }
 QToolButton:hover { background: rgba(255,255,255,0.12); }
 QToolButton::menu-indicator { image: none; width: 0; }
+"""
+
+NOT_QSS = """
+QLineEdit { background: rgba(255,255,255,0.05); color: #F3F6FA;
+    border: 1px solid rgba(255,255,255,0.10); border-radius: 8px;
+    padding: 7px 10px; font-size: 12px; }
+QLineEdit:focus { border: 1px solid rgba(120,170,255,0.55); }
 """
 
 
@@ -659,6 +667,35 @@ class KesintiDetayi(_Detay):
         kl.addWidget(metin)
         self.govde.addWidget(kutu)
 
+        # kullanıcı notu
+        self._depo = depo
+        not_kutu = QFrame()
+        not_kutu.setObjectName("kart")
+        not_kutu.setStyleSheet(KART_QSS)
+        nv = QVBoxLayout(not_kutu)
+        nv.setContentsMargins(18, 14, 18, 16)
+        nv.setSpacing(6)
+        nv.addWidget(_etiket("NOT", 10, tema.SOLUK, QFont.Weight.DemiBold))
+        not_satir = QHBoxLayout()
+        not_satir.setSpacing(8)
+        self.not_giris = QLineEdit()
+        self.not_giris.setStyleSheet(NOT_QSS)
+        self.not_giris.setPlaceholderText("Örn. ISS kaynaklı, modem yeniden başlatıldı")
+        self.not_giris.setText(self._k.get("not") or "")
+        self.not_giris.setClearButtonEnabled(True)
+        self.not_giris.returnPressed.connect(self._not_kaydet)
+        not_satir.addWidget(self.not_giris, 1)
+        self.not_dugme = QToolButton()
+        self.not_dugme.setText("Notu kaydet")
+        self.not_dugme.setStyleSheet(AKTAR_QSS)
+        self.not_dugme.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.not_dugme.clicked.connect(self._not_kaydet)
+        not_satir.addWidget(self.not_dugme)
+        nv.addLayout(not_satir)
+        self.not_durum = _etiket("", 11, tema.IYI)
+        nv.addWidget(self.not_durum)
+        self.govde.addWidget(not_kutu)
+
         if ag_adi:
             baglanti = QHBoxLayout()
             link = MetinDugme("Ağ ayrıntısını aç  →")
@@ -668,6 +705,15 @@ class KesintiDetayi(_Detay):
             self.govde.addLayout(baglanti)
 
         self.govde.addStretch()
+
+    def _not_kaydet(self):
+        kid = self._k.get("id")
+        if kid is None:
+            return
+        metin = self.not_giris.text().strip()
+        self._depo.not_ekle(kid, metin)
+        self._k["not"] = metin
+        self.not_durum.setText("Not kaydedildi." if metin else "Not silindi.")
 
     def _mini_veri(self, depo):
         """Kesintinin çevresini (± birkaç dk) gösteren grafik verisini yükler."""

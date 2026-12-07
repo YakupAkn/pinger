@@ -241,6 +241,7 @@ class Pencere(QWidget):
         self.yigin.removeWidget(sayfa)
         sayfa.deleteLater()
         self.yigin.setCurrentWidget(self._gecmis[-1] if self._gecmis else self._ana)
+        self.veri_yenile()
 
     def _ana_sayfa(self):
         while self._gecmis:

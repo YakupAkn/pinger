@@ -392,6 +392,9 @@ class KesintiListesi(QWidget):
             neden = tema.NEDEN_ETIKET.get(k["neden"], "Bağlantı koptu")
             if k.get("ag"):
                 neden += f"  ·  {k['ag']}"
+            notu = (k.get("not") or "").strip()
+            if notu:
+                neden += "  ·  " + (notu if len(notu) <= 60 else notu[:57] + "…")
             p.drawText(QRectF(18, y + 24, w - 140, 16), SOL, neden)
 
             p.setFont(font(15, QFont.Weight.DemiBold))

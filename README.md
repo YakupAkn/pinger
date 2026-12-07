@@ -35,6 +35,11 @@ Ag (Wi-Fi) takibi
 - Liste ustundeki filtre cubugunda metin aramasi (ag, neden, tarih), neden ve tarih
   araligi filtresi ile siralama (en yeni/eski/uzun; aglarda puan ve son gorulme) vardir.
   Aglar sekmesinde neden filtresi, o nedenle kesinti yasamis aglari gosterir.
+- Kesinti detayinda o kesintiye not eklenebilir ("ISS kaynakli", "modem resetlendi" gibi);
+  not kesinti listesinde de gorunur ve disa aktarima dahil edilir.
+- Tepsi menusundeki "Haftalik ozeti goster" son 7 gunun kesinti ve ag ozetini acar.
+  "Haftalik ozet bildirimi" acikken her pazartesi 09:00'den sonra ilk calismada
+  kisa bir tepsi bildirimi gosterilir; ayar ayarlar.json icinde saklanir.
 
 Guncelleme
 ----------

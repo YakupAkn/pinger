@@ -24,7 +24,8 @@ class Depo:
             CREATE INDEX IF NOT EXISTS ix_olcum_ts ON olcum(ts);
             CREATE TABLE IF NOT EXISTS kesinti (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                baslangic INTEGER NOT NULL, bitis INTEGER, neden TEXT, ssid TEXT);
+                baslangic INTEGER NOT NULL, bitis INTEGER, neden TEXT, ssid TEXT,
+                not_metni TEXT DEFAULT '');
             CREATE TABLE IF NOT EXISTS ag (
                 ssid TEXT PRIMARY KEY, ilk INTEGER, son INTEGER,
                 izlenen_sn REAL DEFAULT 0, n INTEGER DEFAULT 0, hata INTEGER DEFAULT 0,
@@ -39,6 +40,9 @@ class Depo:
             sutunlar = [r[1] for r in self.db.execute(f"PRAGMA table_info({tablo})")]
             if "ssid" not in sutunlar:
                 self.db.execute(f"ALTER TABLE {tablo} ADD COLUMN ssid TEXT")
+        sutunlar = [r[1] for r in self.db.execute("PRAGMA table_info(kesinti)")]
+        if "not_metni" not in sutunlar:
+            self.db.execute("ALTER TABLE kesinti ADD COLUMN not_metni TEXT DEFAULT ''")
         self.db.commit()
         self._ag = {}
         self._ag_yukle()
@@ -286,17 +290,23 @@ class Depo:
 
     def kesintiler(self, limit=100):
         satirlar = self.db.execute(
-            "SELECT id, baslangic, bitis, neden, ssid FROM kesinti "
+            "SELECT id, baslangic, bitis, neden, ssid, not_metni FROM kesinti "
             "ORDER BY baslangic DESC LIMIT ?", (limit,)).fetchall()
-        return [{"id": i, "bas": b, "bit": e, "neden": n or "bilinmiyor", "ag": a}
-                for i, b, e, n, a in satirlar]
+        return [{"id": i, "bas": b, "bit": e, "neden": n or "bilinmiyor", "ag": a,
+                 "not": t or ""} for i, b, e, n, a, t in satirlar]
 
     def kesintiler_ag(self, ssid, limit=200):
         satirlar = self.db.execute(
-            "SELECT id, baslangic, bitis, neden FROM kesinti WHERE ssid = ? "
+            "SELECT id, baslangic, bitis, neden, not_metni FROM kesinti WHERE ssid = ? "
             "ORDER BY baslangic DESC LIMIT ?", (ssid, limit)).fetchall()
-        return [{"id": i, "bas": b, "bit": e, "neden": n or "bilinmiyor"}
-                for i, b, e, n in satirlar]
+        return [{"id": i, "bas": b, "bit": e, "neden": n or "bilinmiyor", "not": t or ""}
+                for i, b, e, n, t in satirlar]
+
+    def not_ekle(self, kid, metin):
+        """Bir kesintiye kullanıcı notu ekler (boş metin notu siler)."""
+        self.db.execute("UPDATE kesinti SET not_metni=? WHERE id=?",
+                        ((metin or "").strip(), kid))
+        self.db.commit()
 
     def kesinti_baglam(self, bas, bit):
         """Bir kesintinin çevresindeki ölçümler: önce/sonra yanıt ve yanıtsız sayısı."""
