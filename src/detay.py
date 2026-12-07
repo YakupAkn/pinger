@@ -358,6 +358,72 @@ class TrendGrafik(QWidget):
         p.end()
 
 
+class KopmaDagilimi(QWidget):
+    """Kesinti sırasında sorunun yerel ağda mı, internette mi olduğunu gösterir."""
+
+    def __init__(self, neden, n, gw_yanit, gw_yok, parent=None):
+        super().__init__(parent)
+        self._n = max(0, n)
+        self._parcalar = self._hesapla(neden, max(0, gw_yanit), max(0, gw_yok))
+        self.setMinimumHeight(30 + 18 * max(1, len(self._parcalar)))
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def _hesapla(self, neden, gw_yanit, gw_yok):
+        if self._n <= 0:
+            return []
+        if neden == "wifi":
+            return [(self._n, "Wi-Fi bağlantısı yok", tema.KOTU)]
+        if neden == "bilinmiyor" or (not gw_yanit and not gw_yok):
+            return [(self._n, "Kaynağı belirlenemedi", tema.SILIK)]
+        parcalar = []
+        if gw_yok:
+            parcalar.append((gw_yok, "Yerel ağ · modem yanıt vermedi", tema.KOTU))
+        if gw_yanit:
+            parcalar.append((gw_yanit, "İnternet · modem yanıtlı, sunucular yanıtsız",
+                             tema.UYARI))
+        return parcalar
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(AA)
+        w = self.width()
+        if not self._parcalar:
+            p.setFont(font(12))
+            p.setPen(tema.SILIK)
+            p.drawText(QRectF(0, 0, w, self.height()),
+                       Qt.AlignmentFlag.AlignCenter, "Kesinti sırasında ölçüm kaydı yok")
+            p.end()
+            return
+
+        cubuk = QRectF(0, 6, w, 10)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 12))
+        p.drawRoundedRect(cubuk, 5, 5)
+        yol = QPainterPath()
+        yol.addRoundedRect(cubuk, 5, 5)
+        p.save()
+        p.setClipPath(yol)
+        x = 0.0
+        for adet, _, renk in self._parcalar:
+            gen = w * adet / self._n
+            p.setBrush(renk)
+            p.drawRect(QRectF(x, cubuk.top(), gen, cubuk.height()))
+            x += gen
+        p.restore()
+
+        y = 26
+        for adet, ad, renk in self._parcalar:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(renk)
+            p.drawEllipse(QPointF(4, y + 7), 3.5, 3.5)
+            p.setFont(font(11))
+            p.setPen(tema.SOLUK)
+            p.drawText(QRectF(12, y, w - 12, 16), SOL,
+                       f"{ad} · {adet} ölçüm (%{adet / self._n * 100:.0f})")
+            y += 18
+        p.end()
+
+
 def _film_karti(o):
     """100 dakikalık bir filmi kesintiler yüzünden kaç dakikada bitireceğini tahmin eder."""
     ek = max(0.0, o.get("kopuk_yuzde") or 0.0)
@@ -921,6 +987,16 @@ class KesintiDetayi(_Detay):
         metin.setWordWrap(True)
         kl.addWidget(metin)
         self.govde.addWidget(kutu)
+
+        # kesinti kaynak çizelgesi (nerede koptu?)
+        kaynak_bas = QHBoxLayout()
+        kaynak_bas.setContentsMargins(2, 8, 0, 2)
+        kaynak_bas.addWidget(_etiket("KESINTİ KAYNAĞI (NERDE KOPTU?)", 11,
+                                     tema.SOLUK, QFont.Weight.DemiBold))
+        kaynak_bas.addStretch()
+        self.govde.addLayout(kaynak_bas)
+        self.govde.addWidget(
+            KopmaDagilimi(neden, bag["olcum"], bag["gw_yanit"], bag["gw_yok"]))
 
         # kullanıcı notu
         self._depo = depo

@@ -1,11 +1,17 @@
-"""Güncelleme bildirimi, sürüm notları penceresi ve denetleyici."""
+"""Güncelleme bildirimi, sürüm notları penceresi ve denetleyici.
+
+Güncelleme akışı üç aşamalı bir wizard olarak sunulur:
+  1. Sürüm notları + karar (güncelle / sürümü atla / daha sonra hatırlat)
+  2. İndirme ilerlemesi (hata oluştuğunda tekrar dene)
+  3. Yeniden başlatma onayı
+"""
 import time
 
 from PySide6.QtCore import QObject, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPalette
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QProgressBar,
-                               QPushButton, QSystemTrayIcon, QTextBrowser,
-                               QVBoxLayout)
+                               QPushButton, QStackedWidget, QSystemTrayIcon,
+                               QTextBrowser, QVBoxLayout, QWidget)
 
 import guncelle
 import sistem
@@ -30,6 +36,10 @@ QPushButton#birincil:disabled { background: #2C4A5C; color: #7B8EA0; }
 QProgressBar { background: rgba(255,255,255,0.07); border: none; border-radius: 4px; height: 8px; }
 QProgressBar::chunk { background: #5AB4E6; border-radius: 4px; }
 """
+
+SAYFA_NOTLAR = 0
+SAYFA_INDIRIM = 1
+SAYFA_YENIDEN_BASLAT = 2
 
 
 class _KontrolIsi(QThread):
@@ -62,28 +72,48 @@ class _IndirIsi(QThread):
 class GuncellemePenceresi(QDialog):
     guncelle_istendi = Signal()
     ertele_istendi = Signal()
+    atla_istendi = Signal(str)  # tag
 
     def __init__(self, bilgi, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Pinger güncellemesi")
         self.setWindowIcon(QIcon(tema.logo_pixmap(128)))
         self.setStyleSheet(QSS)
-        self.setMinimumWidth(560)
-        self.resize(580, 470)
+        self.setMinimumWidth(620)
+        self.resize(700, 560)
+        self._bilgi = bilgi
         self._karar_verildi = False
+        self._indir = None
+        self._hata = False
 
-        k = QVBoxLayout(self)
-        k.setContentsMargins(26, 24, 26, 22)
-        k.setSpacing(6)
+        self._k = QStackedWidget(self)
+        ana = QVBoxLayout(self)
+        ana.setContentsMargins(0, 0, 0, 0)
+        ana.setSpacing(0)
+        ana.addWidget(self._k)
+
+        self._sayfa_notlari_olustur()
+        self._sayfa_indir_olustur()
+        self._sayfa_yeniden_baslat_olustur()
+
+        self._k.setCurrentIndex(SAYFA_NOTLAR)
+
+    # ------------------------------------------------------------ sayfa 1: notlar ve karar
+    def _sayfa_notlari_olustur(self):
+        w = QWidget()
+        k = QVBoxLayout(w)
+        k.setContentsMargins(30, 26, 30, 24)
+        k.setSpacing(8)
+
         b = QLabel("Yeni sürüm var")
         b.setObjectName("baslik")
         k.addWidget(b)
-        alt = QLabel(f"Pinger v{bilgi['surum']} yayınlandı  ·  şu anki sürüm v{surum.SURUM}")
+        alt = QLabel(f"Pinger v{self._bilgi['surum']} yayınlandı  ·  şu anki sürüm v{surum.SURUM}")
         alt.setObjectName("alt")
         k.addWidget(alt)
-        k.addSpacing(10)
-        k.addWidget(self._etiket("Sürüm notları", "alt"))
+        k.addSpacing(12)
 
+        k.addWidget(self._etiket("Sürüm notları", "alt"))
         self.notlar = QTextBrowser()
         self.notlar.setOpenExternalLinks(True)
         pal = self.notlar.palette()
@@ -91,76 +121,182 @@ class GuncellemePenceresi(QDialog):
         self.notlar.setPalette(pal)
         self.notlar.document().setDefaultStyleSheet(
             "a{color:#5AB4E6;} code{color:#FBBF24;} h1,h2,h3{color:#F3F6FA;}")
-        self.notlar.setMarkdown(bilgi["notlar"] or "_Bu sürüm için açıklama girilmemiş._")
-        # Qt markdown bağlantılarını koyu mavi çizer; koyu zeminde okunsun diye rengi değiştir
+        self.notlar.setMarkdown(self._bilgi["notlar"] or "_Bu sürüm için açıklama girilmemiş._")
         self.notlar.setHtml(self.notlar.toHtml().replace("#0000ff", "#5AB4E6"))
         k.addWidget(self.notlar, 1)
-        k.addSpacing(8)
+        k.addSpacing(10)
 
-        self.cubuk = QProgressBar()
-        self.cubuk.setTextVisible(False)
-        self.cubuk.setRange(0, 100)
-        self.cubuk.hide()
-        k.addWidget(self.cubuk)
-        self.durum = QLabel("")
-        self.durum.setObjectName("alt")
-        self.durum.hide()
-        k.addWidget(self.durum)
         self.hata = QLabel("")
         self.hata.setObjectName("hata")
         self.hata.setWordWrap(True)
         self.hata.hide()
         k.addWidget(self.hata)
-        k.addSpacing(8)
 
         s = QHBoxLayout()
         s.addStretch()
+        self.b_atla = QPushButton("Bu sürümü atla")
+        self.b_atla.clicked.connect(lambda: self._karar("atla"))
         self.b_ertele = QPushButton("Daha sonra hatırlat")
-        self.b_ertele.clicked.connect(self._ertele)
-        otomatik = bool(bilgi.get("varlik")) and bilgi.get("tur") != "yok"
-        self.b_guncelle = QPushButton("Güncelle" if otomatik else "Sürüm sayfasını aç")
+        self.b_ertele.clicked.connect(lambda: self._karar("ertele"))
+        self.b_guncelle = QPushButton("Güncelleye devam et")
         self.b_guncelle.setObjectName("birincil")
         self.b_guncelle.setDefault(True)
-        self.b_guncelle.clicked.connect(self._guncelle)
+        self.b_guncelle.clicked.connect(lambda: self._karar("guncelle"))
+        s.addWidget(self.b_atla)
+        s.addSpacing(8)
         s.addWidget(self.b_ertele)
         s.addSpacing(8)
         s.addWidget(self.b_guncelle)
         k.addLayout(s)
 
+        self._k.addWidget(w)
+
+    # ------------------------------------------------------------ sayfa 2: indirme
+    def _sayfa_indir_olustur(self):
+        w = QWidget()
+        k = QVBoxLayout(w)
+        k.setContentsMargins(30, 26, 30, 24)
+        k.setSpacing(10)
+
+        b = QLabel("Güncelleme indiriliyor")
+        b.setObjectName("baslik")
+        k.addWidget(b)
+        self.indir_alt = QLabel("")
+        self.indir_alt.setObjectName("alt")
+        k.addWidget(self.indir_alt)
+        k.addSpacing(16)
+
+        self.cubuk = QProgressBar()
+        self.cubuk.setTextVisible(False)
+        self.cubuk.setRange(0, 100)
+        self.cubuk.setValue(0)
+        k.addWidget(self.cubuk)
+        self.durum = QLabel("Hazırlanıyor…")
+        self.durum.setObjectName("alt")
+        k.addWidget(self.durum)
+        k.addSpacing(10)
+
+        self.hata_indir = QLabel("")
+        self.hata_indir.setObjectName("hata")
+        self.hata_indir.setWordWrap(True)
+        self.hata_indir.hide()
+        k.addWidget(self.hata_indir)
+        k.addSpacing(8)
+
+        s = QHBoxLayout()
+        s.addStretch()
+        self.b_tekrar = QPushButton("Tekrar dene")
+        self.b_tekrar.clicked.connect(self._tekrar_dene)
+        self.b_tekrar.hide()
+        self.b_iptal = QPushButton("İptal")
+        self.b_iptal.clicked.connect(self.reject)
+        s.addWidget(self.b_tekrar)
+        s.addSpacing(8)
+        s.addWidget(self.b_iptal)
+        k.addLayout(s)
+
+        self._k.addWidget(w)
+
+    # ------------------------------------------------------------ sayfa 3: yeniden başlatma
+    def _sayfa_yeniden_baslat_olustur(self):
+        w = QWidget()
+        k = QVBoxLayout(w)
+        k.setContentsMargins(30, 26, 30, 24)
+        k.setSpacing(10)
+
+        b = QLabel("Yükleme tamamlandı")
+        b.setObjectName("baslik")
+        k.addWidget(b)
+        self.bitis_alt = QLabel("Pinger güncellemeyi uygulamak için yeniden başlatılacak.")
+        self.bitis_alt.setObjectName("alt")
+        k.addWidget(self.bitis_alt)
+        k.addSpacing(24)
+
+        s = QHBoxLayout()
+        s.addStretch()
+        self.b_sonra = QPushButton("Daha sonra başlat")
+        self.b_sonra.clicked.connect(self.accept)
+        self.b_baslat = QPushButton("Şimdi yeniden başlat")
+        self.b_baslat.setObjectName("birincil")
+        self.b_baslat.setDefault(True)
+        self.b_baslat.clicked.connect(self.accept)
+        s.addWidget(self.b_sonra)
+        s.addSpacing(8)
+        s.addWidget(self.b_baslat)
+        k.addLayout(s)
+
+        self._k.addWidget(w)
+
+    # ------------------------------------------------------------ işlemler
     @staticmethod
     def _etiket(metin, ad):
         e = QLabel(metin)
         e.setObjectName(ad)
         return e
 
-    def _guncelle(self):
+    def _karar(self, secim):
         self._karar_verildi = True
         self.hata.hide()
-        self.guncelle_istendi.emit()
+        if secim == "atla":
+            self.atla_istendi.emit(self._bilgi["tag"])
+            self.reject()
+        elif secim == "ertele":
+            self.ertele_istendi.emit()
+            self.reject()
+        else:  # guncelle
+            self._baslat_indirme()
 
-    def _ertele(self):
-        self._karar_verildi = True
-        self.ertele_istendi.emit()
-        self.close()
+    def _baslat_indirme(self):
+        b = self._bilgi
+        if not b.get("varlik") or b.get("tur") == "yok":
+            QDesktopServices.openUrl(QUrl(b["sayfa"]))
+            self.accept()
+            return
+        self._k.setCurrentIndex(SAYFA_INDIRIM)
+        self.indir_alt.setText(f"v{b['surum']} indiriliyor…")
+        self.cubuk.setValue(0)
+        self.durum.setText("İndiriliyor…")
+        self.hata_indir.hide()
+        self.b_tekrar.hide()
+        self.b_iptal.setEnabled(True)
+        self._indir = _IndirIsi(b["varlik"])
+        self._indir.ilerleme.connect(self._ilerleme)
+        self._indir.bitti.connect(self._indirildi)
+        self._indir.hata.connect(self._indirme_hatasi)
+        self._indir.start()
 
-    def indiriliyor(self, var):
-        self.b_guncelle.setEnabled(not var)
-        self.b_ertele.setEnabled(not var)
-        self.cubuk.setVisible(var)
-        self.durum.setVisible(var)
-        if var:
-            self.cubuk.setValue(0)
-            self.durum.setText("İndiriliyor…")
-
-    def ilerleme(self, yuzde):
+    def _ilerleme(self, yuzde):
         self.cubuk.setValue(yuzde)
-        self.durum.setText("İndiriliyor…" if yuzde < 100 else "Kuruluyor, Pinger yeniden başlayacak…")
+        self.durum.setText("İndiriliyor…" if yuzde < 100 else "Doğrulanıyor ve hazırlanıyor…")
 
-    def hata_goster(self, metin):
-        self.indiriliyor(False)
-        self.hata.setText(f"Güncelleme yapılamadı: {metin}")
-        self.hata.show()
-        self.b_guncelle.setText("Sürüm sayfasını aç")
+    def _indirme_hatasi(self, mesaj):
+        self._hata = True
+        self.b_iptal.setEnabled(True)
+        self.b_tekrar.show()
+        self.durum.hide()
+        self.cubuk.hide()
+        self.hata_indir.setText(f"Güncelleme indirilemedi: {mesaj}")
+        self.hata_indir.show()
+
+    def _tekrar_dene(self):
+        self.hata_indir.hide()
+        self.b_tekrar.hide()
+        self.cubuk.show()
+        self.cubuk.setValue(0)
+        self.durum.show()
+        self.durum.setText("İndiriliyor…")
+        self._baslat_indirme()
+
+    def _indirildi(self, yol):
+        try:
+            tamam = guncelle.uygula(yol, self._bilgi["tur"])
+        except Exception as e:
+            self._indirme_hatasi(str(e))
+            return
+        if tamam:
+            self._k.setCurrentIndex(SAYFA_YENIDEN_BASLAT)
+        else:
+            self._indirme_hatasi("Bu kurulum türü için otomatik güncelleme yok.")
 
     def closeEvent(self, e):
         # Pencereyi X ile kapatmak = "Daha sonra hatırlat"
@@ -177,6 +313,7 @@ class GuncellemeYoneticisi(QObject):
         self.tray, self.eylem, self.cikis = tray, menu_eylemi, cikis
         self.bekleyen = None
         self._bildirilen = set()
+        self._atlanan = set()       # kullanıcı tarafından atlanan etiketler
         self._elle = False
         self._is = None
         self._indir = None
@@ -213,6 +350,9 @@ class GuncellemeYoneticisi(QObject):
                 self.tray.showMessage("Pinger güncel", f"v{surum.SURUM} en son sürüm.",
                                       QSystemTrayIcon.MessageIcon.Information, 5000)
             return
+        # Kullanıcı bu sürümü atlamışsa tekrar sorma
+        if bilgi["tag"] in self._atlanan:
+            return
         self.bekleyen = bilgi
         self.eylem.setText(f"Güncelleme var: v{bilgi['surum']}")
         self.eylem.setVisible(True)
@@ -240,8 +380,8 @@ class GuncellemeYoneticisi(QObject):
             self._pencere.activateWindow()
             return
         self._pencere = GuncellemePenceresi(self.bekleyen)
-        self._pencere.guncelle_istendi.connect(self._guncelle)
         self._pencere.ertele_istendi.connect(self._ertele)
+        self._pencere.atla_istendi.connect(self._atla)
         self._pencere.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self._pencere.show()
         self._pencere.raise_()
@@ -252,33 +392,20 @@ class GuncellemeYoneticisi(QObject):
             sistem.ayar_yaz(ertele_tag=self.bekleyen["tag"], ertele_ts=time.time())
             self._bildirilen.discard(self.bekleyen["tag"])   # süre dolunca yeniden bildir
 
+    def _atla(self, tag):
+        """Kullanıcı bu sürümü atladıysa bir daha sorma."""
+        self._atlanan.add(tag)
+        self.bekleyen = None
+        self.eylem.setVisible(False)
+
     def _guncelle(self):
         b = self.bekleyen
         if not b:
             return
         if not b.get("varlik") or b.get("tur") == "yok":
             QDesktopServices.openUrl(QUrl(b["sayfa"]))
-            self._pencere.close()
+            if self._pencere is not None:
+                self._pencere.close()
             return
-        self._pencere.indiriliyor(True)
-        self._indir = _IndirIsi(b["varlik"])
-        self._indir.ilerleme.connect(self._pencere.ilerleme)
-        self._indir.bitti.connect(self._indirildi)
-        self._indir.hata.connect(self._indirme_hatasi)
-        self._indir.start()
-
-    def _indirme_hatasi(self, mesaj):
         if self._pencere is not None:
-            self._pencere.hata_goster(mesaj)
-            self._pencere._karar_verildi = False
-
-    def _indirildi(self, yol):
-        try:
-            tamam = guncelle.uygula(yol, self.bekleyen["tur"])
-        except Exception as e:
-            self._indirme_hatasi(str(e))
-            return
-        if tamam:
-            QTimer.singleShot(400, self.cikis)    # kurulum/yeniden başlatma devralır
-        else:
-            self._indirme_hatasi("Bu kurulum türü için otomatik güncelleme yok.")
+            self._pencere._baslat_indirme()

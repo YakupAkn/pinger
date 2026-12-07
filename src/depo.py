@@ -321,11 +321,12 @@ class Depo:
         sonraki = self.db.execute(
             "SELECT ts, ms FROM olcum WHERE ts > ? AND ms IS NOT NULL "
             "ORDER BY ts LIMIT 1", (bit,)).fetchone()
-        n, yanitsiz = self.db.execute(
-            "SELECT COUNT(*), COALESCE(SUM(ms IS NULL),0) FROM olcum "
+        n, yanitsiz, gw_yanit = self.db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(ms IS NULL),0), COUNT(gw) FROM olcum "
             "WHERE ts >= ? AND ts < ?", (bas, bit)).fetchone()
         return {"onceki": onceki, "sonraki": sonraki,
-                "olcum": n or 0, "yanitsiz": yanitsiz or 0}
+                "olcum": n or 0, "yanitsiz": yanitsiz or 0,
+                "gw_yanit": gw_yanit or 0, "gw_yok": (n or 0) - (gw_yanit or 0)}
 
     # ------------------------------------------------------------ ağlar
     def _pencere_sayaclari(self):
