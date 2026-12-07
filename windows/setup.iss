@@ -52,7 +52,8 @@ Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Flags: nowait runasoriginalus
 Filename: "{cmd}"; Parameters: "/C taskkill /F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "PingerKapat"
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{localappdata}\Pinger"
+; Kullanıcı verisi (pinger.db, ayarlar.json, aglar\) burada DEĞİL:
+; %LOCALAPPDATA%\Pinger. Kaldırma/güncelleme verileri silmemeli.
 
 [Code]
 function GuncellemeMi: Boolean;

@@ -214,14 +214,13 @@ class GuncellemePenceresi(QDialog):
 
         s = QHBoxLayout()
         s.addStretch()
-        self.b_sonra = QPushButton("Daha sonra başlat")
-        self.b_sonra.clicked.connect(self.accept)
-        self.b_baslat = QPushButton("Şimdi yeniden başlat")
+        # Güncelleme arka planda zaten başlatıldı (kurulum / taşınabilir betik
+        # eski sürecin kapanmasını bekliyor). Uygulamayı kapatmadan güncelleme
+        # uygulanamaz; bu yüzden tek seçenek gerçekten kapatıp yeniden başlatmak.
+        self.b_baslat = QPushButton("Yeniden başlat")
         self.b_baslat.setObjectName("birincil")
         self.b_baslat.setDefault(True)
-        self.b_baslat.clicked.connect(self.accept)
-        s.addWidget(self.b_sonra)
-        s.addSpacing(8)
+        self.b_baslat.clicked.connect(self._yeniden_baslat)
         s.addWidget(self.b_baslat)
         k.addLayout(s)
 
@@ -233,6 +232,11 @@ class GuncellemePenceresi(QDialog):
         e = QLabel(metin)
         e.setObjectName(ad)
         return e
+
+    def _yeniden_baslat(self):
+        """Uygulamayı gerçekten kapatır; arka plandaki güncelleyici yeniden açar."""
+        self.guncelle_istendi.emit()
+        self.accept()
 
     def _karar(self, secim):
         self._karar_verildi = True
@@ -382,6 +386,7 @@ class GuncellemeYoneticisi(QObject):
         self._pencere = GuncellemePenceresi(self.bekleyen)
         self._pencere.ertele_istendi.connect(self._ertele)
         self._pencere.atla_istendi.connect(self._atla)
+        self._pencere.guncelle_istendi.connect(self.cikis)
         self._pencere.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self._pencere.show()
         self._pencere.raise_()

@@ -154,6 +154,9 @@ def uygula(yol, tur):
     yeni = exe + ".yeni"
     if tur == "windows-portable":
         _ayikla(yol, "pinger.exe", yeni)
+        # Taşınabilir mod başlatma bayrağıyla açılmışsa yeni süreç de aynı modda açılmalı;
+        # yoksa veri klasörü aniden %LOCALAPPDATA%\Pinger'a döner (ayarlar "sıfırlanmış" görünür).
+        bayrak = " --portable" if sistem.portable_mi() else ""
         bat = os.path.join(os.path.dirname(yol), "guncelle.bat")
         with open(bat, "w", encoding="utf-8") as f:
             f.write("@echo off\r\nset n=0\r\n:dene\r\nset /a n+=1\r\n"
@@ -161,7 +164,7 @@ def uygula(yol, tur):
                     "ping 127.0.0.1 -n 2 >nul\r\n"
                     f'move /y "{yeni}" "{exe}" >nul 2>nul\r\n'
                     "if errorlevel 1 goto dene\r\n"
-                    f'start "" "{exe}" --tray\r\n')
+                    f'start "" "{exe}"{bayrak} --tray\r\n')
         subprocess.Popen(["cmd", "/c", bat], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          close_fds=True, **ayri)

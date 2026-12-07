@@ -1,5 +1,5 @@
 """Sürüm bilgisi. Release derlemesinde (build.yml) etiketten otomatik güncellenir."""
-SURUM = "1.0.5"
+SURUM = "1.0.6"
 REPO = "YakupAkn/pinger"
 API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"
 SAYFA_URL = f"https://github.com/{REPO}/releases/latest"
