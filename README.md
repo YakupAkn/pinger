@@ -24,6 +24,9 @@ Ag (Wi-Fi) takibi
   jitter (-1.5), Wi-Fi kopma sikligi (-1). Oranlar en az 1 saatlik izlemeye gore hesaplanir;
   10 dakikadan az izlenen aglarin puani "on degerlendirme"dir.
 - Arayuzde alttaki "Kesintiler / Aglar" sekmesinden ag puanlari gorulur; tepsi menusunde "Ag dosyalarini ac" vardir.
+- "Kesintiler" veya "Aglar" listesinde bir satira tiklayinca detay sayfasi acilir:
+  kesintide sure, neden, ag ve kesinti oncesi/sonrasi olcumler; agda puan kirilimi,
+  olcum istatistikleri ve o agin kesinti gecmisi gosterilir. "‹ Geri" ya da Esc ile donulur.
 
 Guncelleme
 ----------

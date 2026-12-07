@@ -6,11 +6,12 @@ from PySide6.QtCore import (QEasingCurve, QEvent, QPointF, QPropertyAnimation,
 from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIcon,
                            QLinearGradient, QPainter, QPainterPath, QPen,
                            QPixmap, QRadialGradient)
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QHBoxLayout, QLabel, QScrollArea, QStackedWidget,
+                               QVBoxLayout, QWidget)
 
 import ag
 import tema
+from detay import AgDetayi, KesintiDetayi
 from tema import alfali, font
 from widgets import (AgListesi, Grafik, HedefListesi, Kart, KapatDugme, KesintiListesi,
                      Logo, MetinDugme, Rozet, Segment)
@@ -101,6 +102,16 @@ class Pencere(QWidget):
         kok.addLayout(ust)
         kok.addSpacing(8)
 
+        # ana sayfa + açılan detay sayfaları
+        self.yigin = QStackedWidget()
+        kok.addWidget(self.yigin, 1)
+        self._gecmis = []
+        self._ana = QWidget()
+        ana = QVBoxLayout(self._ana)
+        ana.setContentsMargins(0, 0, 0, 0)
+        ana.setSpacing(0)
+        self.yigin.addWidget(self._ana)
+
         # durum bloğu
         blok = QHBoxLayout()
         sol = QVBoxLayout()
@@ -132,8 +143,8 @@ class Pencere(QWidget):
         blok.addStretch()
         self.hedefler = HedefListesi()
         blok.addWidget(self.hedefler, 0, Qt.AlignmentFlag.AlignVCenter)
-        kok.addLayout(blok)
-        kok.addSpacing(16)
+        ana.addLayout(blok)
+        ana.addSpacing(16)
 
         # grafik başlığı
         bas = QHBoxLayout()
@@ -142,11 +153,11 @@ class Pencere(QWidget):
         self.segment = Segment(["5 dk", "1 sa", "24 sa"])
         self.segment.secildi.connect(lambda _: self.veri_yenile())
         bas.addWidget(self.segment)
-        kok.addLayout(bas)
-        kok.addSpacing(8)
+        ana.addLayout(bas)
+        ana.addSpacing(8)
         self.grafik = Grafik()
-        kok.addWidget(self.grafik, 1)
-        kok.addSpacing(14)
+        ana.addWidget(self.grafik, 1)
+        ana.addSpacing(14)
 
         # istatistik kartları
         kartlar = QHBoxLayout()
@@ -157,8 +168,8 @@ class Pencere(QWidget):
         self.k_kes = Kart("KESİNTİ SÜRESİ")
         for k in (self.k_ort, self.k_dal, self.k_kayip, self.k_kes):
             kartlar.addWidget(k)
-        kok.addLayout(kartlar)
-        kok.addSpacing(18)
+        ana.addLayout(kartlar)
+        ana.addSpacing(18)
 
         # kesintiler / ağlar
         kb = QHBoxLayout()
@@ -172,16 +183,18 @@ class Pencere(QWidget):
         self.rapor = MetinDugme("Rapor oluştur")
         self.rapor.tiklandi.connect(self.rapor_istendi)
         kb.addWidget(self.rapor)
-        kok.addLayout(kb)
-        kok.addSpacing(6)
+        ana.addLayout(kb)
+        ana.addSpacing(6)
 
         self.liste = KesintiListesi()
+        self.liste.secildi.connect(self._kesinti_secildi)
         self.ag_liste = AgListesi()
+        self.ag_liste.secildi.connect(self._ag_secildi)
         self.alan = self._kaydirma(self.liste)
         self.ag_alan = self._kaydirma(self.ag_liste)
         self.ag_alan.hide()
-        kok.addWidget(self.alan)
-        kok.addWidget(self.ag_alan)
+        ana.addWidget(self.alan)
+        ana.addWidget(self.ag_alan)
 
     def _kaydirma(self, icerik):
         alan = QScrollArea()
@@ -199,6 +212,47 @@ class Pencere(QWidget):
         self.alan.setVisible(i == 0)
         self.ag_alan.setVisible(i == 1)
         self.veri_yenile()
+
+    # ------------------------------------------------------------ detaylar
+    def _detay_ac(self, sayfa):
+        self.yigin.addWidget(sayfa)
+        self._gecmis.append(sayfa)
+        self.yigin.setCurrentWidget(sayfa)
+
+    def _geri(self):
+        if not self._gecmis:
+            return
+        sayfa = self._gecmis.pop()
+        self.yigin.removeWidget(sayfa)
+        sayfa.deleteLater()
+        self.yigin.setCurrentWidget(self._gecmis[-1] if self._gecmis else self._ana)
+
+    def _ana_sayfa(self):
+        while self._gecmis:
+            sayfa = self._gecmis.pop()
+            self.yigin.removeWidget(sayfa)
+            sayfa.deleteLater()
+        self.yigin.setCurrentWidget(self._ana)
+
+    def _ag_detay_ac(self, ssid):
+        if not ssid:
+            return
+        sayfa = AgDetayi(ssid, self.depo)
+        sayfa.geri_istendi.connect(self._geri)
+        sayfa.kesinti_secildi.connect(self._kesinti_detay_ac)
+        self._detay_ac(sayfa)
+
+    def _kesinti_detay_ac(self, k):
+        sayfa = KesintiDetayi(dict(k), self.depo)
+        sayfa.geri_istendi.connect(self._geri)
+        sayfa.ag_secildi.connect(self._ag_detay_ac)
+        self._detay_ac(sayfa)
+
+    def _ag_secildi(self, satir):
+        self._ag_detay_ac(satir.get("ag"))
+
+    def _kesinti_secildi(self, k):
+        self._kesinti_detay_ac(k)
 
     # ------------------------------------------------------------ çizim
     def _golge_olustur(self):
@@ -254,7 +308,10 @@ class Pencere(QWidget):
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key.Key_Escape:
-            self._kapat()
+            if self._gecmis:
+                self._geri()
+            else:
+                self._kapat()
         else:
             super().keyPressEvent(e)
 
@@ -291,9 +348,16 @@ class Pencere(QWidget):
     def _saniye_tik(self):
         self._aciklama_yenile()
         self.liste.update()
+        if self._gecmis:
+            sayfa = self._gecmis[-1]
+            tik = getattr(sayfa, "tik", None)
+            if tik:
+                tik()
 
     # ------------------------------------------------------------ dış API
     def goster(self):
+        if not self.isVisible():
+            self._ana_sayfa()
         self.veri_yenile()
         if not self.isVisible():
             if self._ilk_gosterim:

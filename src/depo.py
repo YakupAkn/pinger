@@ -286,16 +286,32 @@ class Depo:
 
     def kesintiler(self, limit=100):
         satirlar = self.db.execute(
-            "SELECT baslangic, bitis, neden, ssid FROM kesinti "
+            "SELECT id, baslangic, bitis, neden, ssid FROM kesinti "
             "ORDER BY baslangic DESC LIMIT ?", (limit,)).fetchall()
-        return [{"bas": b, "bit": e, "neden": n or "bilinmiyor", "ag": a}
-                for b, e, n, a in satirlar]
+        return [{"id": i, "bas": b, "bit": e, "neden": n or "bilinmiyor", "ag": a}
+                for i, b, e, n, a in satirlar]
 
     def kesintiler_ag(self, ssid, limit=200):
         satirlar = self.db.execute(
-            "SELECT baslangic, bitis, neden FROM kesinti WHERE ssid = ? "
+            "SELECT id, baslangic, bitis, neden FROM kesinti WHERE ssid = ? "
             "ORDER BY baslangic DESC LIMIT ?", (ssid, limit)).fetchall()
-        return [{"bas": b, "bit": e, "neden": n or "bilinmiyor"} for b, e, n in satirlar]
+        return [{"id": i, "bas": b, "bit": e, "neden": n or "bilinmiyor"}
+                for i, b, e, n in satirlar]
+
+    def kesinti_baglam(self, bas, bit):
+        """Bir kesintinin çevresindeki ölçümler: önce/sonra yanıt ve yanıtsız sayısı."""
+        bit = int(time.time()) if bit is None else bit
+        onceki = self.db.execute(
+            "SELECT ts, ms FROM olcum WHERE ts < ? AND ms IS NOT NULL "
+            "ORDER BY ts DESC LIMIT 1", (bas,)).fetchone()
+        sonraki = self.db.execute(
+            "SELECT ts, ms FROM olcum WHERE ts > ? AND ms IS NOT NULL "
+            "ORDER BY ts LIMIT 1", (bit,)).fetchone()
+        n, yanitsiz = self.db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(ms IS NULL),0) FROM olcum "
+            "WHERE ts >= ? AND ts < ?", (bas, bit)).fetchone()
+        return {"onceki": onceki, "sonraki": sonraki,
+                "olcum": n or 0, "yanitsiz": yanitsiz or 0}
 
     # ------------------------------------------------------------ ağlar
     def _pencere_sayaclari(self):

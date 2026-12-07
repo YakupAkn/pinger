@@ -304,16 +304,50 @@ class Kart(QWidget):
 
 class KesintiListesi(QWidget):
     SATIR = 46
+    secildi = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._veri = []
+        self._ustte = -1
+        self.setMouseTracking(True)
+        self.setToolTip("Ayrıntı için bir kesintiye tıklayın")
         self.setMinimumHeight(self.SATIR)
 
     def ata(self, veri):
         self._veri = veri
+        if self._ustte >= len(veri):
+            self._ustte = -1
         self.setMinimumHeight(max(len(veri), 1) * self.SATIR)
         self.update()
+
+    def _sira(self, y):
+        i = int(y // self.SATIR)
+        return i if 0 <= i < len(self._veri) else -1
+
+    def mouseMoveEvent(self, e):
+        i = self._sira(e.position().y())
+        if i != self._ustte:
+            self._ustte = i
+            self.setCursor(Qt.CursorShape.PointingHandCursor if i >= 0
+                           else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def leaveEvent(self, e):
+        if self._ustte != -1:
+            self._ustte = -1
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            e.accept()
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            i = self._sira(e.position().y())
+            if i >= 0:
+                self.secildi.emit(self._veri[i])
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -328,6 +362,11 @@ class KesintiListesi(QWidget):
             suruyor = k["bit"] is None
             bit = simdi if suruyor else k["bit"]
             renk = tema.UYARI if k["neden"] == "yerel" else tema.KOTU  # wifi = kırmızı
+
+            if i == self._ustte:
+                p.setPen(SIFIR_KALEM)
+                p.setBrush(QColor(255, 255, 255, 12))
+                p.drawRoundedRect(QRectF(0, y + 3, w, self.SATIR - 4), 8, 8)
 
             p.setPen(SIFIR_KALEM)
             p.setBrush(renk)
@@ -389,16 +428,50 @@ class KesintiListesi(QWidget):
 class AgListesi(QWidget):
     """Ağ başına özet: ad, ortalama ping / jitter / kopuk süre ve 10 üzerinden puan."""
     SATIR = 46
+    secildi = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._veri = []
+        self._ustte = -1
+        self.setMouseTracking(True)
+        self.setToolTip("Ayrıntı için bir ağa tıklayın")
         self.setMinimumHeight(self.SATIR)
 
     def ata(self, veri):
         self._veri = veri
+        if self._ustte >= len(veri):
+            self._ustte = -1
         self.setMinimumHeight(max(len(veri), 1) * self.SATIR)
         self.update()
+
+    def _sira(self, y):
+        i = int(y // self.SATIR)
+        return i if 0 <= i < len(self._veri) else -1
+
+    def mouseMoveEvent(self, e):
+        i = self._sira(e.position().y())
+        if i != self._ustte:
+            self._ustte = i
+            self.setCursor(Qt.CursorShape.PointingHandCursor if i >= 0
+                           else Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def leaveEvent(self, e):
+        if self._ustte != -1:
+            self._ustte = -1
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.update()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            e.accept()
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            i = self._sira(e.position().y())
+            if i >= 0:
+                self.secildi.emit(self._veri[i])
 
     @staticmethod
     def _ms(v):
@@ -417,6 +490,12 @@ class AgListesi(QWidget):
             y = i * self.SATIR
             o = r["ozet"]
             renk = tema.puan_rengi(o["puan"])
+
+            if i == self._ustte:
+                p.setPen(SIFIR_KALEM)
+                p.setBrush(QColor(255, 255, 255, 12))
+                p.drawRoundedRect(QRectF(0, y + 3, w, self.SATIR - 4), 8, 8)
+
             p.setPen(SIFIR_KALEM)
             p.setBrush(renk if r["aktif"] else alfali(renk, 90))
             p.drawRoundedRect(QRectF(2, y + 11, 3.5, self.SATIR - 22), 1.7, 1.7)
