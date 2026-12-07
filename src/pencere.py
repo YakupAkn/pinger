@@ -271,6 +271,22 @@ class Pencere(QWidget):
     def _kesinti_secildi(self, k):
         self._kesinti_detay_ac(k)
 
+    def ag_goster(self, ssid):
+        """Tepsi menüsünden bir ağın detayını açar."""
+        self.goster()
+        self._ag_detay_ac(ssid)
+
+    def kesinti_goster(self, k):
+        """Bildirime tıklanınca kesinti detayını açar."""
+        self.goster()
+        self._kesinti_detay_ac(dict(k))
+
+    def aglar_goster(self):
+        """Ana pencereyi Ağlar sekmesinde açar."""
+        self.goster()
+        self._ana_sayfa()
+        self.alt_segment.sec(1)
+
     def _segment_degisti(self, _):
         self._ozel_grafik = None
         self._grafik_ozel_guncelle()

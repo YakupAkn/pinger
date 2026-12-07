@@ -240,12 +240,19 @@ class Segment(QWidget):
     def mousePressEvent(self, e):
         i = int((e.position().x() - 4) // self.GEN)
         i = max(0, min(i, len(self._et) - 1))
-        if i != self._secili:
-            self._secili = i
-            self._anim.stop()
-            self._anim.setStartValue(self._konum)
-            self._anim.setEndValue(float(i))
-            self._anim.start()
+        self.sec(i)
+
+    def sec(self, i, yay=True):
+        """Bir seçeneği programatik olarak seçer."""
+        i = max(0, min(int(i), len(self._et) - 1))
+        if i == self._secili:
+            return
+        self._secili = i
+        self._anim.stop()
+        self._anim.setStartValue(self._konum)
+        self._anim.setEndValue(float(i))
+        self._anim.start()
+        if yay:
             self.secildi.emit(i)
 
     def paintEvent(self, e):

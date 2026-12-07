@@ -71,6 +71,8 @@ class Uygulama:
         self.a_ac = self._eylem("Pinger'ı aç", self.pencere.goster)
         self.a_dur = self._eylem("Duraklat", self.duraklat_degistir)
         self._eylem("Raporu dışa aktar…", self.rapor_kaydet)
+        self.ag_menu = QMenu("Ağ puanları", self.menu)
+        self.menu.addMenu(self.ag_menu)
         self.a_ozet = self._eylem("Haftalık özeti göster", self.haftalik_ozet_goster)
         self.a_ozet_bildirim = self._eylem("Haftalık özet bildirimi",
                                            self.ozet_bildirim_degistir)
@@ -84,6 +86,9 @@ class Uygulama:
         self.menu.aboutToShow.connect(self._menu_yenile)
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self._tepsi_tikla)
+        self.tray.messageClicked.connect(self._bildirim_tiklandi)
+        self._bildirim_hedef = None
+        self._bildirim_zaman = 0.0
         self.tray.show()
 
         self.guncelleme = GuncellemeYoneticisi(self.tray, self.a_guncelleme, self.cik)
@@ -115,6 +120,36 @@ class Uygulama:
                              else "Windows başlangıcına ekle")
         self.a_ozet_bildirim.setChecked(
             sistem.ayar_oku().get("haftalik_ozet", True))
+        self._ag_menusu_yenile()
+
+    def _ag_menusu_yenile(self):
+        self.ag_menu.clear()
+        acik = self.depo.acik_kesinti_bilgisi()
+        satirlar = []
+        for ssid, a in self.depo.ag_sayaclari().items():
+            ac = acik[1] if acik and acik[0] == ssid else 0
+            satirlar.append((ssid, ag.ozet(a, ac)))
+        satirlar.sort(key=lambda x: -x[1]["puan"])
+        if not satirlar:
+            self.ag_menu.addAction("Henüz ağ verisi yok").setEnabled(False)
+            return
+        for ssid, o in satirlar[:8]:
+            eylem = self.ag_menu.addAction(
+                f"{ssid}   {tema.puan_metni(o['puan'])}/10")
+            eylem.triggered.connect(
+                lambda _=False, s=ssid: self.pencere.ag_goster(s))
+        if len(satirlar) > 8:
+            self.ag_menu.addSeparator()
+            self.ag_menu.addAction("Tüm ağları göster…").triggered.connect(
+                lambda _=False: self.pencere.aglar_goster())
+
+    def _bildirim_tiklandi(self):
+        """Son kesinti bildirimine tıklanınca ilgili detayı açar."""
+        hedef = self._bildirim_hedef
+        if not hedef or time.monotonic() - self._bildirim_zaman > 20:
+            return
+        self._bildirim_hedef = None
+        self.pencere.kesinti_goster(hedef)
 
     # ------------------------------------------------------------ haftalık özet
     def _haftalik_ozet_kontrol(self):
@@ -171,6 +206,11 @@ class Uygulama:
         self._durum_uygula()
         self._ag_dosyalarini_yaz(o["ag"])
         for ad, veri in olaylar:
+            if ad in ("basladi", "bitti"):
+                kayit = self.depo.kesintiler(1)
+                if kayit:
+                    self._bildirim_hedef = kayit[0]
+                    self._bildirim_zaman = time.monotonic()
             if ad == "basladi" and veri["neden"] == "wifi":
                 self.tray.showMessage(
                     "Wi-Fi bağlantısı koptu",

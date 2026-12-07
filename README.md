@@ -43,6 +43,9 @@ Ag (Wi-Fi) takibi
 - Ag listesinde her satirda 7 gunluk puan sparkline'i gorunur. Ag detayinda gunluk
   puan trendi grafigi ve "Aglari karsilastir" penceresi (tum aglarin puani, kesinti
   sayisi ve trendi) vardir.
+- Tepsi menusundeki "Ag puanlari" alt menusu en iyi 8 agi puaniyla listeler; bir aga
+  tiklayinca detay sayfasi acilir. Kesinti bildirimine tiklamak da o kesintinin
+  detayini acar.
 
 Guncelleme
 ----------
