@@ -41,6 +41,7 @@ def renk_ata(l, renk):
 
 class Pencere(QWidget):
     rapor_istendi = Signal()
+    ayarlar_istendi = Signal()
     cikis_istendi = Signal()   # sistem tepsisi yoksa pencereyi kapatmak = çıkış
     M = 24            # gölge payı
     GENISLIK = 1000
@@ -184,7 +185,8 @@ class Pencere(QWidget):
         self.k_dal = Kart("DALGALANMA")
         self.k_kayip = Kart("PAKET KAYBI")
         self.k_kes = Kart("KESİNTİ SÜRESİ")
-        for k in (self.k_ort, self.k_dal, self.k_kayip, self.k_kes):
+        self.k_hiz = Kart("İNDİRME HIZI")
+        for k in (self.k_ort, self.k_dal, self.k_kayip, self.k_kes, self.k_hiz):
             kartlar.addWidget(k)
         ana.addLayout(kartlar)
         ana.addSpacing(18)
@@ -201,6 +203,9 @@ class Pencere(QWidget):
         self.rapor = MetinDugme("Rapor oluştur")
         self.rapor.tiklandi.connect(self.rapor_istendi)
         kb.addWidget(self.rapor, 0, orta)
+        self.ayarlar = MetinDugme("Ayarlar")
+        self.ayarlar.tiklandi.connect(self.ayarlar_istendi)
+        kb.addWidget(self.ayarlar, 0, orta)
         ana.addLayout(kb)
         ana.addSpacing(8)
 
@@ -520,6 +525,11 @@ class Pencere(QWidget):
             "olculuyor": "İlk ölçüm yapılıyor…",
         }[tur]
         self.aciklama.setText(metin)
+
+    def hiz_goster(self, deger, birim, aralik, renk=None):
+        """Ana ekrandaki indirme hızı kartını günceller (main tarafından)."""
+        self.k_hiz.aralik_ata(aralik)
+        self.k_hiz.ata(deger, birim, renk)
 
     def veri_yenile(self):
         sn = (300, 3600, 86400)[self.segment.secili]

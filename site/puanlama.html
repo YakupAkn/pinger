@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puanlama — Pinger</title>
+<meta name="description" content="Pinger ağ puanı nasıl hesaplanır? Kesinti, paket kaybı, gecikme, tepe gecikme ve jitter alt skorları; deneyim puanı ve güvenilirlik kuralı.">
+<meta name="theme-color" content="#060910">
+<meta property="og:title" content="Pinger puanlama sistemi">
+<meta property="og:description" content="Tek sayı, beş ölçüt. Ağınızın karnesi nasıl oluşuyor?">
+<meta property="og:image" content="img/crop-puan.png">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="index.html"><img src="img/logo.png" alt="Pinger logosu" width="32" height="32">Pinger</a>
+    <nav class="links" id="links" aria-label="Ana menü">
+      <a href="index.html">Ana Sayfa</a>
+      <a href="ozellikler.html">Özellikler</a>
+      <a href="puanlama.html">Puanlama</a>
+      <a href="ekranlar.html">Ekranlar</a>
+      <a href="sss.html">SSS</a>
+      <a class="btn sm primary" href="indir.html">İndir</a>
+    </nav>
+    <button class="menu-btn" aria-label="Menüyü aç" aria-expanded="false" aria-controls="links">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+
+<section class="page-hero">
+  <div class="wrap hero-split">
+    <div>
+      <nav class="crumbs" aria-label="Konum"><a href="index.html">Ana Sayfa</a> <span>/</span> <span>Puanlama</span></nav>
+      <span class="eyebrow">Puanlama sistemi</span>
+      <h1>Tek sayı, <span class="gradient-text">beş ölçüt</span>.</h1>
+      <p class="lead">Pinger puanı bir hız yarışı değil, <b>bağlantı kalitesi karnesi</b>. Beş ölçüt birlikte değerlendirilir; kısa kesintiler uzun kesintilerden daha az ceza alır. Sonuç: günlük hissettiğinize yakın, dürüst bir puan.</p>
+      <div class="meta-row">
+        <span class="chip ok"><span class="dot"></span> Son 24 saat</span>
+        <span class="chip">0–10 arası</span>
+        <span class="chip">%30 deneyim puanı</span>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:18px">
+      <div class="ring" style="--p:86;width:210px;height:210px">
+        <span class="in"><b>8,6</b><small>Ev Wi-Fi</small></span>
+      </div>
+      <div class="mini" style="text-align:center">Ölçüm 7,9 &nbsp;·&nbsp; Deneyim 9,0 <span style="opacity:.5">%30</span></div>
+      <div class="frame bare pad" style="width:100%;max-width:430px">
+        <img src="img/crop-puan.png" alt="Ağ detayında puan kırılımı ve istatistikler" width="1856" height="416" fetchpriority="high">
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="jump">
+    <a href="#olcutler">Beş ölçüt</a>
+    <a href="#deneyim">Deneyim puanı</a>
+    <a href="#guven">Güvenilirlik</a>
+    <a href="#anlam">Puan ne demek?</a>
+    <a href="#uygunluk">Kullanım uygunluğu</a>
+    <a href="#sss">Sık sorulanlar</a>
+  </div>
+</div>
+
+<!-- ============================================================ ölçütler -->
+<section class="section" id="olcutler" style="padding-top:10px">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Ağırlıklar</span>
+      <h2>Puanı ne oluşturuyor?</h2>
+      <p>Her ölçüt 0–1 arasına normalize edilir, ağırlığıyla çarpılır ve ağırlıklı geometrik ortalama alınır. Tek bir kötü ölçüt puanı aşağı çeker; böylece “ortalama iyi” bir bağlantı hak etmediği puanı almaz.</p>
+    </div>
+
+    <div class="breakdown">
+      <div class="bd">
+        <div class="ad"><b>Kesinti</b><small>kopuk süre / izlenen süre</small></div>
+        <div class="bar g"><i style="width:30%"></i></div>
+        <div class="yuzde"><b>%30</b> ağırlık</div>
+      </div>
+      <div class="bd">
+        <div class="ad"><b>Paket kaybı</b><small>yanıtsız ölçüm oranı</small></div>
+        <div class="bar t"><i style="width:25%"></i></div>
+        <div class="yuzde"><b>%25</b> ağırlık</div>
+      </div>
+      <div class="bd">
+        <div class="ad"><b>Gecikme</b><small>medyan ping</small></div>
+        <div class="bar"><i style="width:15%"></i></div>
+        <div class="yuzde"><b>%15</b> ağırlık</div>
+      </div>
+      <div class="bd">
+        <div class="ad"><b>Tepe gecikme</b><small>p95 — en kötü %5</small></div>
+        <div class="bar a"><i style="width:15%"></i></div>
+        <div class="yuzde"><b>%15</b> ağırlık</div>
+      </div>
+      <div class="bd">
+        <div class="ad"><b>Jitter</b><small>ardışık ölçüm farkı</small></div>
+        <div class="bar v"><i style="width:15%"></i></div>
+        <div class="yuzde"><b>%15</b> ağırlık</div>
+      </div>
+    </div>
+
+    <div class="calc" style="margin-top:22px">
+      <b>Ağırlıklı geometrik ortalama</b> — bir ölçüt sıfıra yaklaşırsa puan da hızla düşer. Böylece “ping iyi ama sürekli kopuyor” bir bağlantı yüksek puan alamaz.
+      <div class="eq">
+        <span>kesinti<sup>0,30</sup></span><span>×</span>
+        <span>kayıp<sup>0,25</sup></span><span>×</span>
+        <span>gecikme<sup>0,15</sup></span><span>×</span>
+        <span>tepe<sup>0,15</sup></span><span>×</span>
+        <span>jitter<sup>0,15</sup></span>
+        <span style="background:none;border:0;color:var(--muted)">→ 0–10</span>
+      </div>
+    </div>
+
+    <figure class="shot" data-zoom="img/crop-kartlar.png" style="margin-top:20px">
+      <img src="img/crop-kartlar.png" alt="Puanın ham malzemesi: ortalama, dalgalanma, paket kaybı ve kesinti süresi kartları" width="1856" height="248">
+      <figcaption class="cap">
+        <span><b>Puanın ham malzemesi</b><small>Son 24 saatin ortalama gecikmesi, dalgalanması, kaybı ve kesinti süresi</small></span>
+        <span class="zoom">Büyüt</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ ölçüt kartları -->
+<section class="section tight" style="padding-top:0">
+  <div class="wrap grid-2">
+    <article class="feature">
+      <div class="icon-tile t-rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h4l2-6 4 13 3-9 2 2h3"/></svg></div>
+      <h3>Kesinti: en ağır ölçüt</h3>
+      <p>Toplam kopuk sürenin izlenen süreye oranı. 10 saniyelik kesinti 0,3; 30 saniyeye kadar 0,6; daha uzunu tam ağırlıkla sayılır. Bir kez kısa kopmakla saatlerce kopmak aynı şey değildir.</p>
+    </article>
+    <article class="feature">
+      <div class="icon-tile t-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18l6-10 4 7 2-3 4 6"/><path d="M3 21h18"/></svg></div>
+      <h3>Tepe gecikme: ortalamanın sakladığı</h3>
+      <p>p95 değeri, ölçümlerin en kötü %5'ini temsil eder. Ortalama 25 ms görünürken oyunlarda hissettiğiniz 90 ms'lik sıçramalar burada ortaya çıkar.</p>
+    </article>
+    <article class="feature">
+      <div class="icon-tile t-cyan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 12h3l2-5 3 10 3-8 2 3h7"/></svg></div>
+      <h3>Gecikme: medyan kullanılır</h3>
+      <p>Ortalama yerine medyanı kullanırız; tek bir anormal ölçüm puanı bozmasın diye. Medyan, günün “tipik” gecikmesine daha yakındır.</p>
+    </article>
+    <article class="feature">
+      <div class="icon-tile t-violet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 16c3 0 3-8 6-8s3 8 6 8 3-5 4-5"/><path d="M3 21h18"/></svg></div>
+      <h3>Jitter: dalgalanmanın ölçüsü</h3>
+      <p>Ardışık ölçümler arasındaki fark. Sabit 40 ms, değişken 20–120 ms'den daha kullanışlıdır. Sesli görüşmede ve oyunda belirleyici olan budur.</p>
+    </article>
+  </div>
+</section>
+
+<!-- ============================================================ deneyim -->
+<section class="section" id="deneyim">
+  <div class="wrap hero-split">
+    <div>
+      <span class="eyebrow">İnsan faktörü</span>
+      <h2 style="font-size:clamp(28px,3.6vw,42px);margin:14px 0 16px">Puanın %30'u <span class="gradient-text">sizsiniz</span></h2>
+      <p style="color:var(--muted);font-size:16px;margin-bottom:12px">Ağ detayından o ağa 0–10 arası kendi puanınızı verebilirsiniz. Bugünkü deneyim puanı tam, dünkü yarım ağırlıkla hesaba katılır. Böylece “ölçüm iyi ama bana kötü geliyor” durumu karnede görünür.</p>
+      <p style="color:var(--muted);font-size:16px">Ölçüm puanı ile deneyim puanı birleşir; ortaya çıkan sayı ağın gerçek karnesidir. Dilerseniz puanı hiç vermezsiniz — o zaman yalnızca ölçümler konuşur.</p>
+      <div class="quote" style="margin-top:22px">
+        <span class="q-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l2.5 5.5L20 9.5l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-1z"/></svg></span>
+        <span><b>Örnek:</b> Ölçüm puanı 7,9 · deneyim puanı 9,0 → nihai puan <b>8,6</b>. Makine iyi diyor, siz de iyi hissediyorsunuz.</span>
+      </div>
+    </div>
+    <div class="frame pad">
+      <img src="img/crop-trend.png" alt="7 günlük puan trendi grafiği" width="1844" height="430">
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ güvenilirlik -->
+<section class="section tight" style="padding-top:0">
+  <div class="wrap">
+    <div class="stat-grid">
+      <div class="stat c"><b>2 sa</b><span>Altında ölçüm varsa puan 5'e doğru çekilir</span></div>
+      <div class="stat t"><b>24 sa</b><span>Puanlama penceresi; gerekirse geçmişe genişler</span></div>
+      <div class="stat g"><b>3 sn</b><span>Ölçüm aralığı — günde ~28.800 örnek</span></div>
+      <div class="stat v"><b>30 gün</b><span>Ham ölçüm saklama; sayaçlar birikimli kalır</span></div>
+    </div>
+    <div class="quote" style="margin-top:16px">
+      <span class="q-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l8 4v5c0 4.5-3.2 7.7-8 9-4.8-1.3-8-4.5-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg></span>
+      <span><b>Erken değerlendirme:</b> Son 24 saatte 2 saatten az veri varsa puan nötr kabul edilen 5,0'a doğru yumuşatılır. Yeni kurulan bir uygulama sizi yanlış yere koymasın diye. Veri biriktikçe puan gerçek değerine oturur.</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ anlam -->
+<section class="section" id="anlam">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Yorumlama</span>
+      <h2>Puan ne anlama geliyor?</h2>
+      <p>Aynı puan herkes için aynı şeyi ifade etmez ama kabaca şu aralıklar yol gösterir:</p>
+    </div>
+    <div class="tier-list" style="margin-top:0">
+      <div class="tier g">
+        <span class="num">9–10</span>
+        <span class="desc"><b>Kusursuza yakın.</b> Rekabetçi oyun, 4K yayın ve görüntülü görüşme için fazlasıyla yeterli.</span>
+        <span class="bar"><i style="width:96%;background:linear-gradient(90deg,#34D399,#A3E635)"></i></span>
+      </div>
+      <div class="tier t">
+        <span class="num">7–8,9</span>
+        <span class="desc"><b>İyi.</b> Günlük işler, video ve görüşmeler rahat. Yoğun saatlerde küçük sıçramalar olabilir.</span>
+        <span class="bar"><i style="width:76%;background:linear-gradient(90deg,#2DD4BF,#4CC9F0)"></i></span>
+      </div>
+      <div class="tier a">
+        <span class="num">5–6,9</span>
+        <span class="desc"><b>Sınırda.</b> Video ve oyun zorlanır; paket kaybı veya jitter hissedilir. Modem konumu ve kanal ayarı denenebilir.</span>
+        <span class="bar"><i style="width:54%;background:linear-gradient(90deg,#FBBF24,#FB923C)"></i></span>
+      </div>
+      <div class="tier r">
+        <span class="num">0–4,9</span>
+        <span class="desc"><b>Sorunlu.</b> Sık kesinti veya yüksek kayıp var. Servis sağlayıcıya raporlamak için kesinti günlüğünü kullanın.</span>
+        <span class="bar"><i style="width:30%;background:linear-gradient(90deg,#FB7185,#F472B6)"></i></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ uygunluk -->
+<section class="section" id="uygunluk" style="padding-top:0">
+  <div class="wrap hero-split">
+    <div>
+      <span class="eyebrow">Somut karşılık</span>
+      <h2 style="font-size:clamp(26px,3.2vw,38px);margin:14px 0 16px">Puan değil, <span class="gradient-text">senaryo</span></h2>
+      <p style="color:var(--muted);font-size:16px;margin-bottom:12px">Ağ detayında puan; oyun, görüntülü görüşme, 4K video ve günlük kullanım için ayrı ayrı 100 üzerinden yorumlanır. Her satırda sınırlayan etken yazar.</p>
+      <p style="color:var(--muted);font-size:16px">Böylece “8,6 iyi mi?” sorusu yerine “bu ağda Valorant oynayabilir miyim?” sorusunun yanıtını görürsünüz.</p>
+      <div class="cta" style="margin-top:22px">
+        <a class="btn soft" href="ozellikler.html#uygunluk">Uygunluk özelliği →</a>
+      </div>
+    </div>
+    <div class="frame pad">
+      <img src="img/crop-uygunluk.png" alt="Kullanım uygunluğu ekranı" width="1856" height="556">
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ karşılaştırma -->
+<section class="section tight" style="padding-top:0">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Yan yana</span>
+      <h2>Hangi ağ gerçekten daha iyi?</h2>
+      <p>“Ağları karşılaştır” penceresi tüm ağların son 24 saat puanını, kesinti sayısını ve 7 günlük trendini tek ekranda gösterir.</p>
+    </div>
+    <figure class="shot" data-zoom="img/karsilastirma.png">
+      <img src="img/karsilastirma.png" alt="Ağ karşılaştırma penceresi" width="1900" height="903">
+      <figcaption class="cap">
+        <span><b>Ağ karşılaştırması</b><small>Puan · kesinti · kopuk süre · ortalama ping · haftalık trend</small></span>
+        <span class="zoom">Büyüt</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ mini SSS -->
+<section class="section" id="sss" style="padding-top:0">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Puanlama SSS</span>
+      <h2>Kısa yanıtlar</h2>
+    </div>
+    <div class="faq">
+      <details class="q">
+        <summary>Neden ortalama yerine medyan kullanılıyor?</summary>
+        <div class="a"><p>Tek bir 500 ms'lik anlık sıçrama ortalamayı yukarı çeker ve günün tamamı kötüymüş gibi görünür. Medyan, ölçümlerin ortasındaki değeri aldığı için “tipik” deneyimi daha doğru yansıtır. Sıçramalar ise p95 ve jitter ile ayrıca cezalandırılır.</p></div>
+      </details>
+      <details class="q">
+        <summary>Puan neden 24 saatlik? Eski kesintiler sayılmıyor mu?</summary>
+        <div class="a"><p>Puan son 24 saati değerlendirir; böylece sorunun çözülmesinden sonra ağ hak ettiği puana dönebilir. Eski kesintiler silinmez — kesinti günlüğünde ve ağ geçmişinde durur, dışa aktarılabilir. 24 saatten az veri varsa pencere geçmişe genişletilir.</p></div>
+      </details>
+      <details class="q">
+        <summary>Deneyim puanım ölçümlerle çelişirse ne olur?</summary>
+        <div class="a"><p>İkisi birlikte değerlendirilir. Ölçüm iyi ama siz kötü hissediyorsanız nihai puan düşer; ölçüm kötü ama siz memnunsanız puan bir miktar yükselir. Amaç, salt teknik veriyle insan algısını dengelemek.</p></div>
+      </details>
+    </div>
+    <div style="margin-top:22px"><a class="btn sm" href="sss.html">Tüm sorular →</a></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="cta-band">
+      <span class="eyebrow" style="color:#9BE7FF">Kendi verinizle görün</span>
+      <h2 style="margin-top:16px">Puan, tartışmayı bitirir.</h2>
+      <p>Bir gün boyunca ölçüm yapın; hangi ağın ne durumda olduğunu tahmin etmek zorunda kalmayın.</p>
+      <div class="actions">
+        <a class="btn primary" href="indir.html">İndir</a>
+        <a class="btn" href="ozellikler.html">Özellikler</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="index.html"><img src="img/logo.png" alt="" width="32" height="32">Pinger</a>
+        <p>İnternetin sessiz sorunlarını görün. Açık kaynak, ücretsiz ve yerel çalışan bir bağlantı izleyicisi.</p>
+      </div>
+      <div>
+        <h4>Ürün</h4>
+        <ul>
+          <li><a href="ozellikler.html">Özellikler</a></li>
+          <li><a href="puanlama.html">Puanlama</a></li>
+          <li><a href="ekranlar.html">Ekranlar</a></li>
+          <li><a href="indir.html">İndir</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Yardım</h4>
+        <ul>
+          <li><a href="sss.html">Sık sorulanlar</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/issues" target="_blank" rel="noopener">Hata bildir</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/releases" target="_blank" rel="noopener">Sürüm notları</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Proje</h4>
+        <ul>
+          <li><a href="https://github.com/YakupAkn/pinger" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/blob/main/README.md" target="_blank" rel="noopener">Belgeler</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/releases" target="_blank" rel="noopener">Sürümler</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© <span data-yil>2026</span> Pinger</span>
+      <span class="right">
+        <a href="sss.html">SSS</a>
+        <a href="https://github.com/YakupAkn/pinger" target="_blank" rel="noopener">Kaynak kod</a>
+      </span>
+    </div>
+  </div>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

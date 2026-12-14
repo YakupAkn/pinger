@@ -41,6 +41,9 @@ class Depo:
                 ssid TEXT PRIMARY KEY, sifirla_ts INTEGER);
             CREATE TABLE IF NOT EXISTS deneyim (
                 ssid TEXT, gun TEXT, puan REAL, PRIMARY KEY (ssid, gun));
+            CREATE TABLE IF NOT EXISTS hiz_testi (
+                ts INTEGER PRIMARY KEY, mbps REAL, mb REAL, sure REAL,
+                boyut_mb REAL, ping_ms REAL, hata TEXT);
         """)
         # Eski sürümden gelen veritabanlarına ssid sütunu ekle
         for tablo in ("olcum", "kesinti"):
@@ -373,6 +376,28 @@ class Depo:
                (self.deneyim_oku(ssid, simdi - 86400), 0.5)) if p is not None]
         return sum(p * w for p, w in var) / sum(w for _, w in var) if var else None
 
+    # ------------------------------------------------------------ hız testi
+    def hiz_ekle(self, o):
+        """Tamamlanan bir hız testini kaydeder (hata varsa yine de saklanır)."""
+        self.db.execute(
+            "INSERT OR REPLACE INTO hiz_testi "
+            "(ts, mbps, mb, sure, boyut_mb, ping_ms, hata) VALUES (?,?,?,?,?,?,?)",
+            (int(o.get("ts") or time.time()), o.get("mbps"), o.get("mb"),
+             o.get("sure"), o.get("boyut_mb"), o.get("ping_ms"), o.get("hata")))
+        self.db.commit()
+
+    def son_hiz(self):
+        """Son hız testi kaydı; hiç yoksa None."""
+        satir = self.db.execute(
+            "SELECT ts, mbps, mb, sure, boyut_mb, ping_ms, hata FROM hiz_testi "
+            "ORDER BY ts DESC LIMIT 1").fetchone()
+        return _hiz_kaydi(satir) if satir else None
+
+    def hiz_gecmis(self, limit=24):
+        return [_hiz_kaydi(s) for s in self.db.execute(
+            "SELECT ts, mbps, mb, sure, boyut_mb, ping_ms, hata FROM hiz_testi "
+            "ORDER BY ts DESC LIMIT ?", (limit,))]
+
     # ------------------------------------------------------------ ağlar
     def _pencere_sayaclari(self):
         """Ağ başına puanlama sayaçları.
@@ -484,6 +509,11 @@ class Depo:
 
 def _gun(ts):
     return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
+def _hiz_kaydi(s):
+    return {"ts": s[0], "mbps": s[1], "mb": s[2], "sure": s[3],
+            "boyut_mb": s[4], "ping_ms": s[5], "hata": s[6]}
 
 
 def _yuzdelik(sirali, q):

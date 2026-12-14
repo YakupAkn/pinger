@@ -37,25 +37,46 @@ jobs:
             --file-description="Pinger - ag gecikme ve kesinti izleyici" \
             --file-version=$SURUM.0 --product-version=$SURUM.0 \
             main.py
+      - name: pinger-manager.exe (Nuitka)
+        shell: bash
+        working-directory: src
+        run: |
+          python -m nuitka --onefile --enable-plugin=pyside6 \
+            --windows-console-mode=disable --msvc=latest \
+            --assume-yes-for-downloads --noinclude-qt-translations --remove-output \
+            --output-dir=../dist/windows --output-filename=pinger-manager.exe \
+            --company-name=Pinger --product-name="Pinger for Manager" \
+            --file-description="Pinger for Manager - agdaki cihazlari izler" \
+            --file-version=$SURUM.0 --product-version=$SURUM.0 \
+            manager.py
       - name: Kurulum dosyasi (Inno Setup)
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppSurum=$env:SURUM" windows\setup.iss
-      - name: Portable zip
+      - name: Portable zip (normal)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist\portable\Pinger | Out-Null
           Copy-Item dist\windows\pinger.exe dist\portable\Pinger\
           "Portable mod: veriler bu klasorde tutulur." | Set-Content dist\portable\Pinger\portable.txt
           Compress-Archive -Path dist\portable\Pinger -DestinationPath dist\pinger-portable-windows.zip
+      - name: Portable zip (manager)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\portable-manager\PingerManager | Out-Null
+          Copy-Item dist\windows\pinger-manager.exe dist\portable-manager\PingerManager\pinger-manager.exe
+          "Portable mod: veriler bu klasorde tutulur." | Set-Content dist\portable-manager\PingerManager\portable.txt
+          Compress-Archive -Path dist\portable-manager\PingerManager -DestinationPath dist\pinger-manager-windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: pinger-windows
           path: |
             dist/windows/pinger.exe
+            dist/windows/pinger-manager.exe
             dist/pinger-setup.exe
             dist/pinger-portable-windows.zip
+            dist/pinger-manager-windows.zip
 
   linux:
     runs-on: ubuntu-22.04
@@ -82,19 +103,30 @@ jobs:
           python -m nuitka --onefile --enable-plugin=pyside6 \
             --assume-yes-for-downloads --noinclude-qt-translations --remove-output \
             --output-dir=../dist/linux --output-filename=pinger main.py
+      - name: pinger-manager (Nuitka)
+        working-directory: src
+        run: |
+          python -m nuitka --onefile --enable-plugin=pyside6 \
+            --assume-yes-for-downloads --noinclude-qt-translations --remove-output \
+            --output-dir=../dist/linux --output-filename=pinger-manager manager.py
       - name: Portable + kurulum paketi
         run: |
-          mkdir -p dist/portable/Pinger
+          mkdir -p dist/portable/Pinger dist/portable-manager/PingerManager
           install -m755 dist/linux/pinger dist/portable/Pinger/pinger
           echo "Portable mod: veriler bu klasorde tutulur." > dist/portable/Pinger/portable.txt
           tar -C dist/portable -czf dist/pinger-portable-linux.tar.gz Pinger
+          install -m755 dist/linux/pinger-manager dist/portable-manager/PingerManager/pinger-manager
+          echo "Portable mod: veriler bu klasorde tutulur." > dist/portable-manager/PingerManager/portable.txt
+          tar -C dist/portable-manager -czf dist/pinger-manager-linux.tar.gz PingerManager
           tar -czf dist/pinger-linux-install.tar.gz linux/install.sh dist/linux/pinger
       - uses: actions/upload-artifact@v4
         with:
           name: pinger-linux
           path: |
             dist/linux/pinger
+            dist/linux/pinger-manager
             dist/pinger-portable-linux.tar.gz
+            dist/pinger-manager-linux.tar.gz
             dist/pinger-linux-install.tar.gz
 
   release:
@@ -109,8 +141,31 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          body: |
+            ## İki sürüm
+
+            **Pinger (normal)** — ping, kesinti geçmişi, ağ puanı ve isteğe bağlı
+            indirme hızı testi. Veri tasarrufu modu ile hız testi kapatılabilir.
+
+            **Pinger for Manager** — ağdaki cihazları (ARP + ping) 15/30 saniyede bir
+            tarar, kimin bağlı olduğunu gösterir.
+
+            Windows kurulum dosyası (`pinger-setup.exe`) iki programı birlikte kurar ve
+            kurulum sırasında hangi sürümü kullanacağınızı sorar. Taşınabilir arşivler
+            sürüm bazında ayrıdır.
+
+            | Dosya | Açıklama |
+            | --- | --- |
+            | `pinger-setup.exe` | Windows kurulumu (iki sürüm, seçimli) |
+            | `pinger-portable-windows.zip` | Pinger normal, portable |
+            | `pinger-manager-windows.zip` | Pinger for Manager, portable |
+            | `pinger-portable-linux.tar.gz` | Pinger normal, Linux |
+            | `pinger-manager-linux.tar.gz` | Pinger for Manager, Linux |
+            | `pinger-linux-install.tar.gz` | Linux menü girdisi + kaldırma |
           files: |
             out/pinger-setup.exe
             out/pinger-portable-windows.zip
+            out/pinger-manager-windows.zip
             out/pinger-portable-linux.tar.gz
+            out/pinger-manager-linux.tar.gz
             out/pinger-linux-install.tar.gz

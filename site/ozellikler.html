@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Özellikler — Pinger</title>
+<meta name="description" content="Pinger neler yapar? Canlı gecikme grafiği, kesinti günlüğü, sorunun kaynağı, ağ puanları, kullanım uygunluğu, raporlama ve haftalık özet.">
+<meta name="theme-color" content="#060910">
+<meta property="og:title" content="Pinger özellikleri">
+<meta property="og:description" content="İnternetin sessiz sorunlarını gösteren tüm araçlar tek yerde.">
+<meta property="og:image" content="img/kesintiler.png">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="index.html"><img src="img/logo.png" alt="Pinger logosu" width="32" height="32">Pinger</a>
+    <nav class="links" id="links" aria-label="Ana menü">
+      <a href="index.html">Ana Sayfa</a>
+      <a href="ozellikler.html">Özellikler</a>
+      <a href="puanlama.html">Puanlama</a>
+      <a href="ekranlar.html">Ekranlar</a>
+      <a href="sss.html">SSS</a>
+      <a class="btn sm primary" href="indir.html">İndir</a>
+    </nav>
+    <button class="menu-btn" aria-label="Menüyü aç" aria-expanded="false" aria-controls="links">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+
+<section class="page-hero">
+  <div class="wrap hero-split">
+    <div>
+      <nav class="crumbs" aria-label="Konum"><a href="index.html">Ana Sayfa</a> <span>/</span> <span>Özellikler</span></nav>
+      <span class="eyebrow">Özellikler</span>
+      <h1>Her kopmanın bir <span class="gradient-text">hikâyesi</span> var.</h1>
+      <p class="lead">Pinger yalnızca “internet var mı yok mu” demez. Ne zaman yavaşladığını, ne kadar sürdüğünü, hangi ağda olduğunu ve sorunun modemde mi yoksa servis sağlayıcıda mı başladığını gösterir.</p>
+      <div class="meta-row">
+        <span class="chip"><b>5 dk · 1 sa · 24 sa</b> grafik</span>
+        <span class="chip"><b>3 sn</b> ölçüm aralığı</span>
+        <span class="chip"><b>CSV · JSON · HTML</b> rapor</span>
+      </div>
+    </div>
+    <div class="hero-shot">
+      <figure class="shot" data-zoom="img/kesintiler.png">
+        <img src="img/kesintiler.png" alt="Pinger kesinti listesi ve arama filtreleri" width="1000" height="860" fetchpriority="high">
+        <figcaption class="cap">
+          <span><b>Kesinti günlüğü</b><small>Filtreleyin, arayın, detaya inin</small></span>
+          <span class="zoom">Büyüt</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="jump">
+    <a href="#canli">Canlı izleme</a>
+    <a href="#kesinti">Kesinti günlüğü</a>
+    <a href="#kaynak">Sorunun kaynağı</a>
+    <a href="#aglar">Ağ puanları</a>
+    <a href="#uygunluk">Kullanım uygunluğu</a>
+    <a href="#rapor">Raporlama</a>
+    <a href="#karsilastir">Karşılaştırma</a>
+  </div>
+</div>
+
+<section class="section" style="padding-top:8px">
+  <div class="wrap">
+
+    <!-- canlı -->
+    <div class="feature-row" id="canli">
+      <div class="fr-copy">
+        <span class="eyebrow" style="color:var(--cyan)">01 — Canlı izleme</span>
+        <h2>Gecikmeyi dalga dalga görün</h2>
+        <p>Pinger, ağ geçidiniz ve üç büyük hedefe (Cloudflare, Google, GitHub) sürekli ölçüm yapar. Grafikte tek bir çizgi değil, <b>gerçek ölçüm noktaları</b> görürsünüz.</p>
+        <p>5 dakikalık pencere ani sıçramaları, 24 saatlik pencere gün içindeki düzeni gösterir. Hangi saatlerde internetin “boğulduğunu” net biçimde görürsünüz.</p>
+        <ul class="fr-list">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Aynı anda 4 hedef, 4 ayrı gecikme değeri</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Ortalama, dalgalanma ve paket kaybı kartları</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Kesintiler grafik üzerinde işaretlenir</li>
+        </ul>
+      </div>
+      <div class="fr-shot">
+        <div class="glow"></div>
+        <figure class="shot" data-zoom="img/crop-grafik.png">
+          <img src="img/crop-grafik.png" alt="1 saatlik canlı gecikme grafiği" width="1856" height="604">
+        </figure>
+        <div class="tagline"><span class="dot"></span> <b>27 ms</b> · anlık ölçüm</div>
+      </div>
+    </div>
+
+    <!-- kesinti günlüğü -->
+    <div class="feature-row flip" id="kesinti">
+      <div class="fr-copy">
+        <span class="eyebrow" style="color:var(--amber)">02 — Kesinti günlüğü</span>
+        <h2>Koptuğunda not düşer, siz sonra okursunuz</h2>
+        <p>Her kesinti başlangıç–bitiş saati, süresi, ağ adı ve nedeniyle kaydedilir. Uzun listelerde ağa, nedene veya tarihe göre filtreleyin; birkaç harfle aradığınız kaydı bulun.</p>
+        <p>Kesintiye not ekleyebilirsiniz: “modem resetlendi”, “ISS kaynaklı”, “fatura sonrası”… Not, listede ve dışa aktarılan dosyada görünür.</p>
+        <ul class="fr-list">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Metin, neden ve tarih aralığı filtresi</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>En yeni / en eski / en uzun sıralaması</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Wi-Fi kopması ayrı renkte işaretlenir</li>
+        </ul>
+      </div>
+      <div class="fr-shot">
+        <div class="glow"></div>
+        <figure class="shot" data-zoom="img/crop-liste.png">
+          <img src="img/crop-liste.png" alt="Arama ve filtre çubuğuyla kesinti listesi" width="1856" height="874">
+        </figure>
+        <div class="tagline"><b>4 kayıt</b> · 1 dk 20 sn ortalama</div>
+      </div>
+    </div>
+
+    <!-- kaynak -->
+    <div class="feature-row" id="kaynak">
+      <div class="fr-copy">
+        <span class="eyebrow" style="color:var(--rose)">03 — Sorunun kaynağı</span>
+        <h2>Modem mi, internet mi?</h2>
+        <p>Bu sorunun yanıtı, çağrı merkeziyle konuşurken en güçlü kozunuzdur. Pinger kesinti sırasındaki ölçümlere bakar: ağ geçidi yanıt vermediyse sorun <b>yerel ağda</b>; ağ geçidi yanıt verip dışarısı yanıt vermediyse sorun <b>servis sağlayıcıda</b>.</p>
+        <p>Kesinti detayında öncesi ve sonrasındaki ilk yanıt, yanıtsız ölçüm sayısı ve kısa bir açıklama bulunur.</p>
+        <ul class="fr-list">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Yerel ağ / ISP ayrımı</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Kesinti çevresindeki gecikme grafiği</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>“Bu ne anlama geliyor?” açıklaması</li>
+        </ul>
+      </div>
+      <div class="fr-shot">
+        <div class="glow"></div>
+        <figure class="shot" data-zoom="img/kesinti-detay.png">
+          <img src="img/kesinti-detay.png" alt="Kesinti detayı: 1 dk 20 sn süre, neden ve çevresindeki ölçümler" width="1000" height="860">
+        </figure>
+        <div class="tagline"><b>Yerel ağ kesildi</b> · modem yanıt vermedi</div>
+      </div>
+    </div>
+
+    <!-- ağlar -->
+    <div class="feature-row flip" id="aglar">
+      <div class="fr-copy">
+        <span class="eyebrow" style="color:var(--teal)">04 — Ağ puanları</span>
+        <h2>Bağlandığınız her ağa bir karne</h2>
+        <p>Ev, ofis, kafe, otel… Her SSID ayrı izlenir ve 0–10 arasında puanlanır. Hangi ağın gerçekten iyi olduğunu tahmin etmek zorunda kalmazsınız.</p>
+        <p>Ağ detayında puan kırılımı, 7 günlük trend, ortalama/tepe gecikme, jitter, paket kaybı, kesinti geçmişi ve kullanım uygunluğu yer alır.</p>
+        <ul class="fr-list">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Her satırda 7 günlük mini trend</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Puan, kesinti sayısı ve kopuk süre</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Tüm ağları yan yana karşılaştırma</li>
+        </ul>
+      </div>
+      <div class="fr-shot">
+        <div class="glow"></div>
+        <figure class="shot" data-zoom="img/crop-aglar.png">
+          <img src="img/crop-aglar.png" alt="Ağ listesi ve puanları" width="1856" height="504">
+        </figure>
+        <div class="tagline"><b>Ev Wi-Fi 8,6</b> · Ofis 8,5 · Kafe 7,1</div>
+      </div>
+    </div>
+
+    <!-- uygunluk -->
+    <div class="feature-row" id="uygunluk">
+      <div class="fr-copy">
+        <span class="eyebrow" style="color:var(--amber)">05 — Kullanım uygunluğu</span>
+        <h2>“Bu ağ oyun için yeter mi?”</h2>
+        <p>Puan tek başına soyut kalabilir. Pinger, ölçümlere bakarak ağınızı dört gerçek senaryo için değerlendirir: <b>oyun</b>, <b>görüntülü görüşme</b>, <b>4K video</b> ve <b>günlük kullanım</b>.</p>
+        <p>Her senaryo 100 üzerinden puanlanır ve sınırlayan etken yazılır: “kesinti oranı %1,6” gibi. Ayrıca 100 dakikalık bir filmi kaç kesintiyle izleyeceğinizi tahmin eder.</p>
+        <ul class="fr-list">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Oyun · Görüşme · 4K · Günlük kullanım</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Senaryoya özel sınırlayıcı neden</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>100 dakikalık film kesinti tahmini</li>
+        </ul>
+      </div>
+      <div class="fr-shot">
+        <div class="glow"></div>
+        <figure class="shot" data-zoom="img/crop-uygunluk.png">
+          <img src="img/crop-uygunluk.png" alt="Kullanım uygunluğu: oyun, görüntülü görüşme ve günlük kullanım puanları" width="1856" height="556">
+        </figure>
+        <div class="tagline"><b>Günlük kullanım</b> · 74/100</div>
+      </div>
+    </div>
+
+    <!-- rapor -->
+    <div class="feature-row flip" id="rapor">
+      <div class="fr-copy">
+        <span class="eyebrow" style="color:var(--violet)">06 — Raporlama</span>
+        <h2>Kanıtı dosyaya dönüştürün</h2>
+        <p>“İnternetim sürekli kopuyor” demek yerine veriyi gösterin. Tek bir ağın tam geçmişini veya tek bir kesintiyi CSV, JSON ya da okunabilir HTML olarak dışa aktarın.</p>
+        <p>CSV dosyası Excel için UTF-8 BOM ile yazılır; Türkçe karakterler bozulmaz. Destek ekibine, binaya veya servis sağlayıcıya göndermek için biçilmiş kaftan.</p>
+        <ul class="fr-list">
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Tek ağ veya tek kesinti seçimi</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>CSV, JSON ve HTML çıktısı</li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 12.5l5 5L20 6.5"/></svg>Notlar ve nedenler rapora dahil</li>
+        </ul>
+      </div>
+      <div class="fr-shot">
+        <div class="glow"></div>
+        <figure class="shot" data-zoom="img/ag-detay.png">
+          <img src="img/ag-detay.png" alt="Ağ detay sayfası ve dışa aktarma menüsü" width="1000" height="860">
+        </figure>
+        <div class="tagline"><b>Dışa aktar</b> · CSV / JSON / HTML</div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================================================ karşılaştırma -->
+<section class="section" id="karsilastir">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Karşılaştırma</span>
+      <h2>Hız testi değil, <span class="gradient-text">günlük hayat</span> ölçümü</h2>
+      <p>Üç araç da işe yarar ama farklı sorulara yanıt verir. Pinger'ın yeri, “bağlantı bana gün boyu iyi hissettiriyor mu?” sorusudur.</p>
+    </div>
+    <div class="panel" style="overflow:hidden">
+      <table class="cmp">
+        <thead>
+          <tr>
+            <th>Özellik</th>
+            <th class="pinger">Pinger</th>
+            <th>Hız testi</th>
+            <th>Modem uygulaması</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Gün boyu sürekli ölçüm</td><td class="pinger pinger-col yes">✓ Her 3 saniyede</td><td class="no">✕ Tek seferlik</td><td class="no">✕ Sınırlı</td></tr>
+          <tr><td>Gecikme + jitter + paket kaybı</td><td class="pinger pinger-col yes">✓ Birlikte</td><td class="no">✕ Genelde yalnızca ping</td><td class="no">✕ Kısmi</td></tr>
+          <tr><td>Kesinti geçmişi ve süresi</td><td class="pinger pinger-col yes">✓ Ayrıntılı</td><td class="no">✕ Yok</td><td class="no">✕ Kısa süreli</td></tr>
+          <tr><td>Sorunun kaynağı (yerel / ISP)</td><td class="pinger pinger-col yes">✓ Sınıflandırır</td><td class="no">✕ Yok</td><td class="no">✕ Yok</td></tr>
+          <tr><td>Wi-Fi ağı başına puan</td><td class="pinger pinger-col yes">✓ 0–10 + trend</td><td class="no">✕ Yok</td><td class="no">✕ Yok</td></tr>
+          <tr><td>Kullanım uygunluğu</td><td class="pinger pinger-col yes">✓ Oyun, görüşme, 4K</td><td class="no">✕ Yok</td><td class="no">✕ Yok</td></tr>
+          <tr><td>Dışa aktarılabilir rapor</td><td class="pinger pinger-col yes">✓ CSV · JSON · HTML</td><td class="no">✕ Yok</td><td class="no">✕ Yok</td></tr>
+          <tr><td>Veriler cihazda</td><td class="pinger pinger-col yes">✓ Bulut yok</td><td class="no">✕ Sunucuda test</td><td class="no">✕ Bulut hesabı</td></tr>
+          <tr><td>Fiyat</td><td class="pinger pinger-col yes">Ücretsiz · açık kaynak</td><td>Ücretsiz / reklamlı</td><td>Donanımla birlikte</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ personas -->
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">Kimler kullanır?</span>
+      <h2>Herkesin bir “neden”i var</h2>
+    </div>
+    <div class="grid-3">
+      <article class="feature persona">
+        <div class="icon-tile t-rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 11V8a2 2 0 012-2h0a2 2 0 012 2v3"/><path d="M11 11V7a2 2 0 012-2h0a2 2 0 012 2v4"/><path d="M15 11V8a2 2 0 012-2h0a2 2 0 012 2v7a6 6 0 01-6 6h-1a6 6 0 01-5-3l-2-3a2 2 0 013-2l2 1"/></svg></div>
+        <h3>Oyuncular</h3>
+        <p>Ping sıçraması mı, Wi-Fi mi? Kesinti sırasında hangi hedef yanıt vermedi? Oyun oturumları arasındaki farkı görün.</p>
+        <div class="tag"><span class="chip">Jitter</span> <span class="chip">p95 gecikme</span></div>
+      </article>
+      <article class="feature persona">
+        <div class="icon-tile t-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg></div>
+        <h3>Uzaktan çalışanlar</h3>
+        <p>Toplantı ortasında donan görüntü, kopan bağlantı. Kesintileri saat saat belgeleyin ve gerektiğinde raporlayın.</p>
+        <div class="tag"><span class="chip">Görüşme puanı</span> <span class="chip">Rapor</span></div>
+      </article>
+      <article class="feature persona">
+        <div class="icon-tile t-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/></svg></div>
+        <h3>Ev ve ofis sakinleri</h3>
+        <p>“İnternet yine gitti” demek yerine ne zaman, kaç dakika ve hangi ağda olduğunu gösterin. Kanıt konuşsun.</p>
+        <div class="tag"><span class="chip">Kesinti günlüğü</span> <span class="chip">Ağ karnesi</span></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="cta-band">
+      <span class="eyebrow" style="color:#9BE7FF">Deneyin</span>
+      <h2 style="margin-top:16px">Kendi ağınızın karnesini görün.</h2>
+      <p>Bir gün boyunca arka planda çalışsın; ertesi gün elinizde gerçek veriler olsun. Ücretsiz, reklamsız ve açık kaynak.</p>
+      <div class="actions">
+        <a class="btn primary" href="indir.html">İndir</a>
+        <a class="btn" href="puanlama.html">Puanlama nasıl çalışır?</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="index.html"><img src="img/logo.png" alt="" width="32" height="32">Pinger</a>
+        <p>İnternetin sessiz sorunlarını görün. Açık kaynak, ücretsiz ve yerel çalışan bir bağlantı izleyicisi.</p>
+      </div>
+      <div>
+        <h4>Ürün</h4>
+        <ul>
+          <li><a href="ozellikler.html">Özellikler</a></li>
+          <li><a href="puanlama.html">Puanlama</a></li>
+          <li><a href="ekranlar.html">Ekranlar</a></li>
+          <li><a href="indir.html">İndir</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Yardım</h4>
+        <ul>
+          <li><a href="sss.html">Sık sorulanlar</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/issues" target="_blank" rel="noopener">Hata bildir</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/releases" target="_blank" rel="noopener">Sürüm notları</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Proje</h4>
+        <ul>
+          <li><a href="https://github.com/YakupAkn/pinger" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/blob/main/README.md" target="_blank" rel="noopener">Belgeler</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/releases" target="_blank" rel="noopener">Sürümler</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© <span data-yil>2026</span> Pinger</span>
+      <span class="right">
+        <a href="sss.html">SSS</a>
+        <a href="https://github.com/YakupAkn/pinger" target="_blank" rel="noopener">Kaynak kod</a>
+      </span>
+    </div>
+  </div>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

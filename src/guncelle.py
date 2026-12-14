@@ -19,12 +19,27 @@ IZINLI_SUNUCULAR = ("github.com", "objects.githubusercontent.com",
                     "release-assets.githubusercontent.com")
 ERTELE_SN = 24 * 3600        # "Daha sonra hatırlat" -> 24 saat sonra tekrar sor
 KONTROL_ARALIK_SN = 6 * 3600
-VARLIK = {                   # kurulum türüne göre indirilecek release dosyası
-    "setup": "pinger-setup.exe",
-    "windows-portable": "pinger-portable-windows.zip",
-    "linux": "pinger-portable-linux.tar.gz",
+VARLIK = {                   # uygulama ve kurulum türüne göre indirilecek dosya
+    "pinger": {
+        "setup": "pinger-setup.exe",
+        "windows-portable": "pinger-portable-windows.zip",
+        "linux": "pinger-portable-linux.tar.gz",
+    },
+    "manager": {
+        "setup": "pinger-setup.exe",
+        "windows-portable": "pinger-manager-windows.zip",
+        "linux": "pinger-manager-linux.tar.gz",
+    },
 }
 _UA = f"Pinger/{surum.SURUM}"
+
+
+def _varlik_adi(tur):
+    return VARLIK.get(sistem.uygulama_kodu(), VARLIK["pinger"]).get(tur)
+
+
+def _exe_adi():
+    return "pinger-manager.exe" if sistem.uygulama_kodu() == "manager" else "pinger.exe"
 
 
 def surum_tuple(metin):
@@ -67,8 +82,9 @@ def kontrol_et(url=None, mevcut=None):
         return None
     tur = kurulum_turu()
     varlik = None
+    varlik_adi = _varlik_adi(tur)
     for a in d.get("assets") or []:
-        if a.get("name") == VARLIK.get(tur):
+        if a.get("name") == varlik_adi:
             varlik = {"ad": a["name"], "url": a.get("browser_download_url", ""),
                       "boyut": a.get("size") or 0,
                       "sha256": (a.get("digest") or "").removeprefix("sha256:") or None}
@@ -160,7 +176,7 @@ def uygula(yol, tur):
                     f'tasklist /FI "IMAGENAME eq {ad}" 2>nul | find /I "{ad}" >nul\r\n'
                     "if not errorlevel 1 goto bekle\r\n"
                     f'"{yol}" /SILENT /NOCANCEL /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS '
-                    f"/GUNCELLEME=1 {mod}\r\n")
+                    f"/GUNCELLEME=1 /SURUM={sistem.uygulama_kodu()} {mod}\r\n")
         subprocess.Popen(["cmd", "/c", bat], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          close_fds=True, **ayri)
@@ -168,7 +184,7 @@ def uygula(yol, tur):
 
     yeni = exe + ".yeni"
     if tur == "windows-portable":
-        _ayikla(yol, "pinger.exe", yeni)
+        _ayikla(yol, _exe_adi(), yeni)
         # Taşınabilir mod başlatma bayrağıyla açılmışsa yeni süreç de aynı modda açılmalı;
         # yoksa veri klasörü aniden %LOCALAPPDATA%\Pinger'a döner (ayarlar "sıfırlanmış" görünür).
         bayrak = " --portable" if sistem.portable_mi() else ""
@@ -186,7 +202,8 @@ def uygula(yol, tur):
         return True
 
     if tur == "linux":
-        _ayikla(yol, "pinger", yeni)
+        _ayikla(yol, "pinger-manager" if sistem.uygulama_kodu() == "manager"
+                else "pinger", yeni)
         os.chmod(yeni, 0o755)
         os.replace(yeni, exe)       # çalışan dosyanın üzerine yazmak Linux'ta güvenlidir
         # Eski kopya kapanırken tek-kopya soketi boşalsın diye gecikmeli başlat

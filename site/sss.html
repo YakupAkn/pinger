@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sık sorulan sorular — Pinger</title>
+<meta name="description" content="Pinger hakkında merak edilenler: ölçüm doğruluğu, puanlama, veri gizliliği, kurulum, güncelleme ve platform desteği.">
+<meta name="theme-color" content="#060910">
+<meta property="og:title" content="Pinger — Sık sorulan sorular">
+<meta property="og:description" content="Ölçüm, puanlama, gizlilik, kurulum ve güncelleme hakkında kısa yanıtlar.">
+<meta property="og:image" content="img/logo.png">
+<link rel="icon" href="img/logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="index.html"><img src="img/logo.png" alt="Pinger logosu" width="32" height="32">Pinger</a>
+    <nav class="links" id="links" aria-label="Ana menü">
+      <a href="index.html">Ana Sayfa</a>
+      <a href="ozellikler.html">Özellikler</a>
+      <a href="puanlama.html">Puanlama</a>
+      <a href="ekranlar.html">Ekranlar</a>
+      <a href="sss.html">SSS</a>
+      <a class="btn sm primary" href="indir.html">İndir</a>
+    </nav>
+    <button class="menu-btn" aria-label="Menüyü aç" aria-expanded="false" aria-controls="links">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+
+<section class="page-hero" style="padding-bottom:24px">
+  <div class="wrap">
+    <nav class="crumbs" aria-label="Konum"><a href="index.html">Ana Sayfa</a> <span>/</span> <span>SSS</span></nav>
+    <span class="eyebrow">Yardım</span>
+    <h1>Merak ettiğiniz <span class="gradient-text">her şey</span>.</h1>
+    <p class="lead">Ölçümler nasıl çalışır, puan neye göre verilir, veriler nereye gider? Kısa ve dürüst yanıtlar.</p>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="wrap">
+    <div class="qa-bar">
+      <label class="in">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="qa" type="search" placeholder="Sorularda ara: gizlilik, Linux, puan…" autocomplete="off" aria-label="Sorularda ara">
+      </label>
+    </div>
+
+    <div class="qa-empty">Aradığınız kelimeye uygun soru bulunamadı. <a href="https://github.com/YakupAkn/pinger/issues" target="_blank" rel="noopener">Soru sorun →</a></div>
+
+    <!-- ======================================================== başlarken -->
+    <div class="qa-cat">
+      <h2>Başlarken</h2>
+      <div class="faq">
+        <details class="q">
+          <summary>Pinger nedir, ne işe yarar?</summary>
+          <div class="a"><p>Pinger, internet bağlantınızı arka planda sürekli izleyen ücretsiz bir masaüstü uygulamasıdır. Gecikmeyi, jitter'ı, paket kaybını ve kesintileri kaydeder; her Wi-Fi ağına 0–10 puan verir. “İnternetim neden yavaş?” sorusunu tahminle değil veriyle yanıtlar.</p></div>
+        </details>
+        <details class="q">
+          <summary>Hız testinden farkı ne?</summary>
+          <div class="a"><p>Hız testi (Speedtest gibi) birkaç saniyelik bir ölçüm yapar ve indirme/yükleme hızını (Mbps) ölçer. Pinger hız ölçmez; <b>gün boyunca</b> gecikme ve kopmaları ölçer. Günlük kullanımda “yavaşlık” hissinin asıl nedeni genelde hız değil, değişken gecikme ve paket kaybıdır. İkisi birbirini tamamlar.</p></div>
+        </details>
+        <details class="q">
+          <summary>Kurulum ne kadar sürer? Ayarlamam gerekir mi?</summary>
+          <div class="a"><p>Windows'ta kurulum sihirbazı birkaç tıklamayla biter; Linux'ta arşivi açıp çalıştırmanız yeterlidir. Hemen ölçüme başlar, herhangi bir hesap veya API anahtarı istemez. İsterseniz simge durumuna küçültüp unutabilirsiniz.</p></div>
+        </details>
+        <details class="q">
+          <summary>İnternet hızımı düşürür mü?</summary>
+          <div class="a"><p>Hayır. Her 3 saniyede birkaç küçük ICMP paketi gönderilir; bu, bir web sayfasını açmanın yanında ölçülemeyecek kadar küçük bir trafiktir. Bant genişliğini tüketmez, oyun ve yayınları etkilemez.</p></div>
+        </details>
+        <details class="q">
+          <summary>Ücretsiz mi? Gizli ücret veya reklam var mı?</summary>
+          <div class="a"><p>Tamamen ücretsiz ve açık kaynak. Reklam, abonelik, hesap veya veri satışı yok. Kaynak kodu GitHub'da inceleyebilir, kendiniz derleyebilirsiniz.</p></div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ======================================================== ölçüm -->
+    <div class="qa-cat">
+      <h2>Ölçüm ve doğruluk</h2>
+      <div class="faq">
+        <details class="q">
+          <summary>Ölçümler ne sıklıkla yapılıyor?</summary>
+          <div class="a"><p>Varsayılan olarak 3 saniyede bir. Bu da günde yaklaşık 28.800 ölçüm demektir. Kısa süreli sıçramalar ve kopmalar bile yakalanır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Hangi adreslere ölçüm yapılıyor?</summary>
+          <div class="a"><p>Ağ geçidiniz (modem/router) ve üç genel hedef: Cloudflare, Google ve GitHub. Ağ geçidi ölçümü yerel ağın sağlığını, diğerleri internetin genel durumunu gösterir. Tümü ICMP ping ile ölçülür.</p></div>
+        </details>
+        <details class="q">
+          <summary>Ping engellenirse ne olur?</summary>
+          <div class="a"><p>Bazı ağlar ICMP'yi engelleyebilir. Pinger yanıt alınamayan ölçümleri <b>paket kaybı</b> olarak sayar ve bunu puanlamada dikkate alır. Kesinti analizinde ağ geçidinin yanıt verip vermemesi, sorunun yerel mi yoksa dış kaynaklı mı olduğunu ayırt etmek için kullanılır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Wi-Fi yokken ölçüm nasıl sınıflanıyor?</summary>
+          <div class="a"><p>Wi-Fi'ye bağlı değilken internet varsa “Kablolu (Wi-Fi dışı)” olarak sayılır. Hem Wi-Fi hem internet yoksa 2 ölçüm (~6 saniye) sonra “Wi-Fi bağlantısı koptu” kesintisi olarak kaydedilir ve son bağlı olunan ağa yazılır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Ölçüm verileri ne kadar saklanıyor?</summary>
+          <div class="a"><p>Ham ölçümler 30 gün saklanır. Ağ başına biriken sayaçlar (kesinti sayısı, toplam kopuk süre, ortalama ping gibi) bu temizlikten etkilenmez; uzun vadeli karne korunur.</p></div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ======================================================== puanlama -->
+    <div class="qa-cat">
+      <h2>Puanlama</h2>
+      <div class="faq">
+        <details class="q">
+          <summary>0–10 puanı nasıl hesaplanıyor?</summary>
+          <div class="a"><p>Beş alt skor hesaplanır: kesinti (%30), paket kaybı (%25), medyan gecikme (%15), p95 tepe gecikme (%15) ve jitter (%15). Bunlar ağırlıklı geometrik ortalama ile birleştirilir. Ardından varsa günlük deneyim puanınız %30 ağırlıkla eklenir. Ayrıntılar <a href="puanlama.html">puanlama sayfasında</a>.</p></div>
+        </details>
+        <details class="q">
+          <summary>Kısa kesintiler neden daha az ceza alıyor?</summary>
+          <div class="a"><p>10 saniyelik bir kopma ile 10 dakikalık bir kopma aynı rahatsızlığı vermez. Bu yüzden 10 saniyeye kadar kesintiler 0,3; 30 saniyeye kadar 0,6; daha uzunları tam ağırlıkla sayılır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Puan neden 24 saatlik? Dün kötüydü, bugün düzeldi.</summary>
+          <div class="a"><p>Puan son 24 saati değerlendirir; böylece düzelen bir bağlantı eski sorunlar yüzünden düşük kalmaz. Son 24 saatte 2 saatten az veri varsa puan nötre (5,0) doğru yumuşatılır ve veri biriktikçe gerçek değerine yaklaşır. Geçmiş kesintiler silinmez, günlükte kalır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Deneyim puanı nedir?</summary>
+          <div class="a"><p>Ağ detayından o ağa verdiğiniz 0–10 arası kişisel puan. Bugün verdiğiniz puan tam, dünkü yarım ağırlıkla hesaba katılır. Teknik ölçüm ile sizin deneyiminiz arasındaki farkı kapatmak için tasarlandı.</p></div>
+        </details>
+        <details class="q">
+          <summary>Aynı ağın puanı neden gün içinde değişiyor?</summary>
+          <div class="a"><p>Puan 24 saatlik kayan bir pencereyle hesaplanır. Yoğun saatlerde artan gecikme veya yeni bir kesinti puanı düşürebilir; sakin bir dönem yükseltebilir. Bu, bağlantının o anki gerçek durumunu yansıtır.</p></div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ======================================================== kesintiler -->
+    <div class="qa-cat">
+      <h2>Kesintiler</h2>
+      <div class="faq">
+        <details class="q">
+          <summary>Bir kesintinin nedeni nasıl belirleniyor?</summary>
+          <div class="a"><p>Kesinti sırasındaki ölçümlere bakılır. Ağ geçidi (modem) yanıt vermiyorsa sorun <b>yerel ağda</b> — modem, kablo veya Wi-Fi. Ağ geçidi yanıt veriyor ama dış hedefler yanıt vermiyorsa sorun <b>servis sağlayıcıda</b>. Bu ayrım, destek ekibiyle konuşurken işinizi kolaylaştırır.</p></div>
+        </details>
+        <details class="q">
+          <summary>“1 dk 20 sn” gibi süreler nasıl ölçülüyor?</summary>
+          <div class="a"><p>Kesintinin ilk yanıtsız ölçümü ile sonraki ilk başarılı ölçüm arasındaki süre hesaplanır. Uygulama kapalıyken geçen süre kesintiye dahil edilmez; uyku/duraklatma durumlarında açık kesinti son ölçümde kapatılır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Kesintilere not ekleyebilir miyim?</summary>
+          <div class="a"><p>Evet. Kesinti detayından “ISS kaynaklı”, “modem resetlendi” gibi notlar ekleyebilirsiniz. Notlar listede ve CSV/JSON/HTML dışa aktarımlarında yer alır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Raporu nasıl dışa aktarırım?</summary>
+          <div class="a"><p>Ağ veya kesinti detayındaki “Dışa aktar” menüsünden CSV, JSON ya da HTML seçin. CSV dosyası Excel uyumludur (UTF-8 BOM).</p></div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ======================================================== gizlilik -->
+    <div class="qa-cat">
+      <h2>Gizlilik ve veriler</h2>
+      <div class="faq">
+        <details class="q">
+          <summary>Verilerim sunucuya gönderiliyor mu?</summary>
+          <div class="a"><p>Hayır. Ölçümler, ağ geçmişi ve notlar yalnızca kendi cihazınızda saklanır. Pinger'ın tek dış bağlantısı, yeni sürüm var mı diye GitHub'a yapılan istektir; bu istek ölçüm verisi içermez.</p></div>
+        </details>
+        <details class="q">
+          <summary>Hangi veriler tutuluyor? Nerede?</summary>
+          <div class="a"><p>Gecikme ölçümleri, kesinti kayıtları, ağ başına sayaçlar, notlar ve tercihler. Normal kurulumda kullanıcı veri klasöründe, portable sürümde ise uygulamanın yanındaki <code>pinger-veri</code> klasöründe tutulur.</p></div>
+        </details>
+        <details class="q">
+          <summary>Verilerimi nasıl silerim?</summary>
+          <div class="a"><p>Uygulama içindeki ayarlardan verileri temizleyebilir veya veri klasörünü silebilirsiniz. Kaldırma işlemi sırasında da veri klasörünü silme seçeneği sunulur.</p></div>
+        </details>
+        <details class="q">
+          <summary>Telemetri veya çökme raporu var mı?</summary>
+          <div class="a"><p>Yok. Pinger hiçbir analitik, telemetri veya çökme raporu göndermez. Hata bildirimi tamamen isteğe bağlıdır; GitHub üzerinden siz başlatırsınız.</p></div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ======================================================== kurulum -->
+    <div class="qa-cat">
+      <h2>Kurulum ve güncelleme</h2>
+      <div class="faq">
+        <details class="q">
+          <summary>Windows “bilinmeyen yayıncı” uyarısı veriyor. Güvenli mi?</summary>
+          <div class="a"><p>Kurulum dosyası ticari bir kod imzalama sertifikasıyla imzalanmadığı için SmartScreen uyarabilir. Dosyayı yalnızca resmî GitHub Releases sayfasından indirdiyseniz “Daha fazla bilgi → Yine de çalıştır” ile devam edebilirsiniz. Her sürümün SHA-256 özeti release notlarında yer alır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Güncellemeler nasıl geliyor?</summary>
+          <div class="a"><p>Pinger açılıştan 15 saniye sonra ve sonra her 6 saatte bir GitHub'daki son sürümü denetler. Yeni sürüm varsa tepsi bildirimi gelir ve 3 adımlı güncelleme sihirbazı açılır. Windows kurulumunda sessiz güncelleme yapılır; portable sürümde dosya değiştirilir; Linux'ta da benzer şekilde güncellenir. İndirilen dosya SHA-256 ile doğrulanır.</p></div>
+        </details>
+        <details class="q">
+          <summary>Portable sürüm ile kurulum arasındaki fark ne?</summary>
+          <div class="a"><p>Portable sürüm kurulum gerektirmez ve kayıt defterine dokunmaz; tüm veriler uygulamanın yanındaki klasörde kalır. Kurulum sürümü başlat menüsü ve kaldırma kaydı ekler, güncellemeyi daha otomatik yönetir.</p></div>
+        </details>
+        <details class="q">
+          <summary>Otomatik başlatmayı kapatabilir miyim?</summary>
+          <div class="a"><p>Evet. Kurulum sırasında ve uygulama ayarlarından açılışta başlatmayı kapatabilirsiniz. Pinger yalnızca çalışırken ölçüm yapar.</p></div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ======================================================== platform -->
+    <div class="qa-cat">
+      <h2>Platform ve teknik</h2>
+      <div class="faq">
+        <details class="q">
+          <summary>Hangi işletim sistemleri destekleniyor?</summary>
+          <div class="a"><p>Windows 10/11 ve modern Linux dağıtımları (X11 veya Wayland). macOS henüz resmî olarak desteklenmiyor.</p></div>
+        </details>
+        <details class="q">
+          <summary>Linux'ta sistem tepsisi simgesi görünmüyor.</summary>
+          <div class="a"><p>Bazı masaüstü ortamlarında (özellikle GNOME) tepsi uzantısı gerekir. AppIndicator desteğini etkinleştirin veya uygulamayı normal pencere olarak kullanın. Sorun sürüyorsa GitHub'da issue açabilirsiniz.</p></div>
+        </details>
+        <details class="q">
+          <summary>Hangi dilde yazıldı? Katkı verebilir miyim?</summary>
+          <div class="a"><p>Python ve PySide6 (Qt) ile yazıldı. Kaynak kod GitHub'da açık; hata bildirebilir, çeviri ekleyebilir veya pull request gönderebilirsiniz.</p></div>
+        </details>
+        <details class="q">
+          <summary>Uygulama yönetici izni istiyor mu?</summary>
+          <div class="a"><p>Normal kullanım için gerekmez. Yalnızca kurulum ve bazı sistem geneli ayarlar yönetici izni isteyebilir. Ölçümler kullanıcı düzeyinde çalışır.</p></div>
+        </details>
+      </div>
+    </div>
+
+    <div class="cta-band" style="margin-top:20px">
+      <span class="eyebrow" style="color:#9BE7FF">Yanıt bulamadınız mı?</span>
+      <h2 style="margin-top:16px;font-size:clamp(26px,3.2vw,38px)">Soru sormak da bir katkıdır.</h2>
+      <p>GitHub'da issue açın; hem size hem de aynı sorunu yaşayan diğerlerine yardımcı olur.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/YakupAkn/pinger/issues" target="_blank" rel="noopener">GitHub'da soru sor</a>
+        <a class="btn" href="indir.html">İndir</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="index.html"><img src="img/logo.png" alt="" width="32" height="32">Pinger</a>
+        <p>İnternetin sessiz sorunlarını görün. Açık kaynak, ücretsiz ve yerel çalışan bir bağlantı izleyicisi.</p>
+      </div>
+      <div>
+        <h4>Ürün</h4>
+        <ul>
+          <li><a href="ozellikler.html">Özellikler</a></li>
+          <li><a href="puanlama.html">Puanlama</a></li>
+          <li><a href="ekranlar.html">Ekranlar</a></li>
+          <li><a href="indir.html">İndir</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Yardım</h4>
+        <ul>
+          <li><a href="sss.html">Sık sorulanlar</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/issues" target="_blank" rel="noopener">Hata bildir</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/releases" target="_blank" rel="noopener">Sürüm notları</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Proje</h4>
+        <ul>
+          <li><a href="https://github.com/YakupAkn/pinger" target="_blank" rel="noopener">GitHub</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/blob/main/README.md" target="_blank" rel="noopener">Belgeler</a></li>
+          <li><a href="https://github.com/YakupAkn/pinger/releases" target="_blank" rel="noopener">Sürümler</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© <span data-yil>2026</span> Pinger</span>
+      <span class="right">
+        <a href="sss.html">SSS</a>
+        <a href="https://github.com/YakupAkn/pinger" target="_blank" rel="noopener">Kaynak kod</a>
+      </span>
+    </div>
+  </div>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

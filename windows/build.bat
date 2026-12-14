@@ -1,7 +1,7 @@
 @echo off
-rem Pinger - Windows: tek exe (Nuitka) + kurulum dosyasi (Inno Setup, varsa)
-rem Kullanim: build.bat        -> dist\windows\pinger.exe + dist\pinger-setup.exe
-rem           build.bat /exe   -> sadece pinger.exe
+rem Pinger - Windows: iki tek-dosya exe (Nuitka) + tek kurulum dosyasi (Inno Setup, varsa)
+rem Kullanim: build.bat        -> dist\windows\pinger.exe + pinger-manager.exe + dist\pinger-setup.exe
+rem           build.bat /exe   -> sadece exe'ler
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0..\src"
@@ -43,6 +43,25 @@ if exist "..\dist\windows" rmdir /s /q "..\dist\windows"
     main.py
 if errorlevel 1 goto :hata
 echo  Tamam: dist\windows\pinger.exe
+
+echo pinger-manager.exe derleniyor...
+%PY% -m nuitka ^
+    --onefile ^
+    --enable-plugin=pyside6 ^
+    --windows-console-mode=disable ^
+    --assume-yes-for-downloads ^
+    --noinclude-qt-translations ^
+    --remove-output ^
+    --output-dir=..\dist\windows ^
+    --output-filename=pinger-manager.exe ^
+    --company-name=Pinger ^
+    --product-name=Pinger for Manager ^
+    --file-description="Pinger for Manager - agdaki cihazlari izler" ^
+    --file-version=%SURUM%.0 ^
+    --product-version=%SURUM%.0 ^
+    manager.py
+if errorlevel 1 goto :hata
+echo  Tamam: dist\windows\pinger-manager.exe
 
 if /i "%~1"=="/exe" goto :bitti
 

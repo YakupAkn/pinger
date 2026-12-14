@@ -10,9 +10,11 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QMenu, QMessageBox,
                                QSystemTrayIcon)
 
 import ag
+import hiz
 import rapor
 import sistem
 import tema
+from ayarlar_ui import AyarlarPenceresi
 from depo import Depo
 from olcum import HEDEFLER, Olcucu
 from guncelle_ui import GuncellemeYoneticisi
@@ -53,9 +55,13 @@ class Uygulama:
         self._ag_yazilan = None
         self.pencere = Pencere(self.depo)
         self.pencere.rapor_istendi.connect(self.rapor_kaydet)
+        self.pencere.ayarlar_istendi.connect(self.ayarlar_goster)
         self.pencere.tray_yok = not tray_var
         self.pencere.cikis_istendi.connect(self.cik)
         self.duraklatildi = False
+        self.ayar = hiz.ayarlar()
+        self._hiz_thread = None
+        self._ayarlar_ui = None
         self.durum = {"tur": "olculuyor", "ms": None, "hedefler": [], "kesinti_bas": None,
                       "ag": None, "puan": None}
         self._ikonlar = {t: tepsi_ikonu(r) for t, r in tema.DURUM_RENK.items()}
@@ -78,6 +84,7 @@ class Uygulama:
                                            self.ozet_bildirim_degistir)
         self.a_ozet_bildirim.setCheckable(True)
         self._eylem("Ağ dosyalarını aç", self.ag_klasorunu_ac)
+        self._eylem("Ayarlar…", self.ayarlar_goster)
         self.a_guncelleme = self._eylem("Güncelleme var", lambda: None)
         self._eylem("Güncellemeleri denetle", lambda: self.guncelleme.kontrol(elle=True))
         self.a_basla = self._eylem("Windows başlangıcına ekle", self.baslangic_degistir)
@@ -104,6 +111,17 @@ class Uygulama:
         self._ozet_tik.timeout.connect(self._haftalik_ozet_kontrol)
         self._ozet_tik.start()
         QTimer.singleShot(5000, self._haftalik_ozet_kontrol)
+
+        self._hiz_tik = QTimer()
+        self._hiz_tik.setInterval(60 * 1000)
+        self._hiz_tik.timeout.connect(self._hiz_kontrol)
+        self._hiz_tik.start()
+        self._pasif_tik = QTimer()
+        self._pasif_tik.setInterval(3000)
+        self._pasif_tik.timeout.connect(self._pasif_guncelle)
+        self._pasif_tik.start()
+        self._hiz_goster()
+        QTimer.singleShot(20000, self._hiz_kontrol)
 
         if not tray_modu or not tray_var:
             self.pencere.goster()
@@ -296,10 +314,112 @@ class Uygulama:
             f.write(rapor.olustur(self.depo))
         QDesktopServices.openUrl(QUrl.fromLocalFile(yol))
 
+    # ------------------------------------------------------------ hız testi
+    def ayarlar_goster(self):
+        if self._ayarlar_ui is None:
+            self._ayarlar_ui = AyarlarPenceresi(
+                self.depo, self.pencere if self.pencere.isVisible() else None)
+            self._ayarlar_ui.degisti.connect(self._ayarlar_degisti)
+            self._ayarlar_ui.test_istendi.connect(self.hiz_testi_baslat)
+        self._ayarlar_ui.yenile()
+        self._ayarlar_ui.test_durumu(self._hiz_thread is not None)
+        self._ayarlar_ui.show()
+        self._ayarlar_ui.raise_()
+        self._ayarlar_ui.activateWindow()
+
+    def _ayarlar_degisti(self):
+        self.ayar = hiz.ayarlar()
+        if hiz.etkin_tasarruf(self.ayar) and self._hiz_thread is not None:
+            self._hiz_thread.iptal()
+        self._hiz_goster()
+        self._hiz_kontrol()
+
+    def _hiz_kontrol(self):
+        """Ayar ve son teste göre yeni bir hız testi başlatır."""
+        if self._hiz_thread is not None or self.duraklatildi:
+            return
+        a = hiz.ayarlar()
+        self.ayar = a
+        if not a.get("hiz_testi", True) or hiz.etkin_tasarruf(a):
+            self._hiz_goster()
+            return
+        son = self.depo.son_hiz()
+        aralik = max(1, int(a.get("hiz_aralik_dk", 15)))
+        if son and time.time() - son["ts"] < aralik * 60:
+            return
+        self.hiz_testi_baslat()
+
+    def hiz_testi_baslat(self):
+        if self._hiz_thread is not None:
+            return
+        a = hiz.ayarlar()
+        if not a.get("hiz_testi", True) or hiz.etkin_tasarruf(a):
+            self._hiz_goster()
+            return
+        self._hiz_thread = hiz.HizTesti(int(a.get("hiz_boyut_mb", 5)), 6)
+        self._hiz_thread.bitti.connect(self._hiz_bitti)
+        self._hiz_thread.finished.connect(self._hiz_thread.deleteLater)
+        self._hiz_thread.start()
+        self.pencere.hiz_goster("…", "Mbps", "ölçülüyor")
+        if self._ayarlar_ui is not None:
+            self._ayarlar_ui.test_durumu(True)
+
+    def _hiz_bitti(self, o):
+        self._hiz_thread = None
+        if o.get("atlandi"):
+            self.pencere.hiz_goster("—", "", "test atlandı")
+        else:
+            self.depo.hiz_ekle(o)
+            if o.get("mbps") is None:
+                self.pencere.hiz_goster("—", "", "test başarısız", tema.KOTU)
+            else:
+                self.pencere.hiz_goster(f"{o['mbps']:.1f}", "Mbps",
+                                        tema.saat_metni(o["ts"]))
+        if self._ayarlar_ui is not None:
+            self._ayarlar_ui.yenile()
+            self._ayarlar_ui.test_durumu(False)
+
+    def _hiz_goster(self):
+        """Kartta son hız testini ya da tasarruf modunda pasif hızı gösterir."""
+        a = self.ayar or hiz.ayarlar()
+        if hiz.etkin_tasarruf(a):
+            self._pasif_guncelle()
+            return
+        if not a.get("hiz_testi", True):
+            self.pencere.hiz_goster("—", "", "kapalı")
+            return
+        son = self.depo.son_hiz()
+        if not son:
+            self.pencere.hiz_goster("—", "", "henüz yok")
+        elif son.get("hata") and son.get("mbps") is None:
+            self.pencere.hiz_goster("—", "", "başarısız", tema.KOTU)
+        else:
+            self.pencere.hiz_goster(f"{son['mbps']:.1f}", "Mbps",
+                                    tema.saat_metni(son["ts"]))
+
+    def _pasif_guncelle(self):
+        a = self.ayar or hiz.ayarlar()
+        if not hiz.etkin_tasarruf(a):
+            return
+        h = hiz.pasif_hiz()
+        if h is None:
+            self.pencere.hiz_goster("—", "", "kullanım")
+            return
+        deger, birim = hiz.hiz_metni(h)
+        renk = tema.UYARI if h > 5 * 1024 * 1024 else None
+        self.pencere.hiz_goster(deger, birim, "kullanım", renk)
+
     def cik(self):
         if getattr(self, "_cikiyor", False):  # quit() closeEvent'i yeniden tetikleyebilir
             return
         self._cikiyor = True
+        self._hiz_tik.stop()
+        self._pasif_tik.stop()
+        if self._hiz_thread is not None:
+            self._hiz_thread.iptal()
+            self._hiz_thread.wait(4000)
+        if self._ayarlar_ui is not None:
+            self._ayarlar_ui.close()
         self.olcucu.durdur()
         self.olcucu.wait(4000)
         self.depo.kes()
