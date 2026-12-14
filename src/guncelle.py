@@ -159,7 +159,7 @@ def uygula(yol, tur):
                     "ping 127.0.0.1 -n 2 >nul\r\n"
                     f'tasklist /FI "IMAGENAME eq {ad}" 2>nul | find /I "{ad}" >nul\r\n'
                     "if not errorlevel 1 goto bekle\r\n"
-                    f'"{yol}" /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS '
+                    f'"{yol}" /SILENT /NOCANCEL /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS '
                     f"/GUNCELLEME=1 {mod}\r\n")
         subprocess.Popen(["cmd", "/c", bat], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
