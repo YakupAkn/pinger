@@ -139,7 +139,10 @@ def uygula(yol, tur):
     exe = sistem.exe_yolu()
     ayri = {}
     if sys.platform == "win32":
-        ayri["creationflags"] = 0x00000008 | 0x00000200   # DETACHED_PROCESS | NEW_PROCESS_GROUP
+        # CREATE_NO_WINDOW: yardımcı cmd/bat gizli konsolda çalışsın. DETACHED_PROCESS ile
+        # birlikte kullanılamaz (yok sayılır) ve "tasklist | find" boru hattı görünür bir
+        # konsol penceresi açardı. CREATE_NEW_PROCESS_GROUP ile Ctrl+C'den izole edilir.
+        ayri["creationflags"] = 0x08000000 | 0x00000200   # CREATE_NO_WINDOW | NEW_PROCESS_GROUP
     else:
         ayri["start_new_session"] = True
 
