@@ -145,10 +145,22 @@ def uygula(yol, tur):
 
     if tur == "setup":
         mod = "/ALLUSERS" if _programfiles_mi(exe) else "/CURRENTUSER"
-        subprocess.Popen([yol, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                          "/CLOSEAPPLICATIONS", "/GUNCELLEME=1", mod],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, close_fds=True, **ayri)
+        ad = os.path.basename(exe)
+        # Kurulumu hemen başlatma: pinger.exe hâlâ çalışırken dosyası değiştirilemez ve sessiz
+        # kurulum "geri alınıyor" diye sonuçlanır. Betik, uygulama tamamen kapanana kadar
+        # (en çok ~30 dk) bekler, sonra kurulumu çalıştırır.
+        bat = os.path.join(os.path.dirname(yol), "guncelle.bat")
+        with open(bat, "w", encoding="utf-8") as f:
+            f.write("@echo off\r\nset n=0\r\n:bekle\r\nset /a n+=1\r\n"
+                    "if %n% gtr 1800 exit /b 1\r\n"
+                    "ping 127.0.0.1 -n 2 >nul\r\n"
+                    f'tasklist /FI "IMAGENAME eq {ad}" 2>nul | find /I "{ad}" >nul\r\n'
+                    "if not errorlevel 1 goto bekle\r\n"
+                    f'"{yol}" /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS '
+                    f"/GUNCELLEME=1 {mod}\r\n")
+        subprocess.Popen(["cmd", "/c", bat], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         close_fds=True, **ayri)
         return True
 
     yeni = exe + ".yeni"
