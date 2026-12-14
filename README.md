@@ -20,10 +20,11 @@ Ag (Wi-Fi) takibi
 - Her ag icin <veri-klasoru>/aglar/<ag-adi>.json dosyasi tutulur: kopuk saat, ortalama ping, en yuksek ping,
   jitter, paket kaybi, kesinti ve Wi-Fi kopma sayisi, son kesintiler ve 10 uzerinden puan.
   Sayaclar birikimlidir (30 gunluk ham olcum temizligi bunlari silmez).
-- Puan her ag icin 10'dan baslar: kesinti orani (-4), paket kaybi (-2), ortalama ping (-1.5),
-  jitter (-1.5), Wi-Fi kopma sikligi (-1). Iyi performans da puan kazandirir: dusuk gecikme,
-  az jitter, kayipsiz ve kesintisiz baglanti en cok +2 puan geri kazandirir (toplam 10 ile sinirli).
-  Oranlar en az 1 saatlik izlemeye gore hesaplanir; 10 dakikadan az izlenen aglarin puani "on degerlendirme"dir.
+- Olcum puani (0-10): kesinti, paket kaybi, medyan ve p95 gecikme, jitter alt skorlarinin agirlikli
+  geometrik ortalamasi. Kisa kesintiler daha az sayilir (10 sn: 0.3, 30 sn: 0.6).
+- Gunluk deneyim puani (ag detayindan, 0-10) sonucu %30 etkiler; bugun tam, dun yarim agirliklidir.
+- Yerel/Wi-Fi, ISP, aksam (17-23) ve gece (00-12) puanlari ayrica gosterilir.
+- Son 24 saatte 2 saatten az olcum varsa pencere gecmise genisler; yine azsa puan 5'e dogru cekilir.
 - Arayuzde alttaki "Kesintiler / Aglar" sekmesinden ag puanlari gorulur; tepsi menusunde "Ag dosyalarini ac" vardir.
 - "Kesintiler" veya "Aglar" listesinde bir satira tiklayinca detay sayfasi acilir:
   kesintide sure, neden, ag ve kesinti oncesi/sonrasi olcumler; agda puan kirilimi,

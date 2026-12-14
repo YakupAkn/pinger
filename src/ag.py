@@ -1,14 +1,12 @@
 """Ağ bazlı özet: 10 üzerinden puan ve her ağ için ayrı JSON dosyası.
 
-Her ağ 7 puanla başlar; kesinti, paket kaybı, gecikme, dalgalanma (jitter) ve
-Wi-Fi kopmaları puanı düşürür, iyi performans (düşük gecikme/jitter, kayıpsız
-ve kesintisiz bağlantı) en çok +3 puan ekler. Sonuç 0-10 aralığındadır.
-Puan son 24 saati (bu sürede sıfırlandıysa sıfırlamadan sonrasını)
-değerlendirir. Tüm sayaçlar Depo'daki 'ag' tablosunda birikimli tutulur
-(30 günlük ham ölçüm temizliğinden etkilenmez).
+Ölçüm puanı, alt skorların (kesinti, kayıp, medyan, p95, jitter) ağırlıklı
+geometrik ortalamasıdır. Az izlenen ağın puanı 5'e doğru çekilir. Kullanıcının
+günlük deneyim puanı varsa sonuca DENEYIM_AGIRLIK oranında katılır.
 """
 import hashlib
 import json
+import math
 import os
 import re
 import time
@@ -19,16 +17,63 @@ NEDEN_ADI = {
     "internet": "İnternet servis sağlayıcısı",
     "bilinmiyor": "Belirlenemedi",
 }
-GUVENILIR_SN = 600   # bu kadar izlenmemiş ağın puanı "ön değerlendirme" sayılır
-TABAN_SN = 3600      # puanda oranlar en az 1 saatlik izlemeye göre hesaplanır:
-                     # yeni bir ağdaki tek kısa kopma puanı hemen sıfırlamasın
+GUVENILIR_SN = 2 * 3600   # bundan az izlenen ağın puanı "ön değerlendirme"
+DENEYIM_AGIRLIK = 0.3     # kullanıcı puanının nihai puandaki payı
+NOTR_PUAN = 5.0
 
-TABAN_PUAN = 7.0
+AGIRLIK = {"kesinti": 0.30, "kayip": 0.25, "gecikme": 0.15, "tepe": 0.15, "jitter": 0.15}
 
-# (ad, en çok düşülecek puan) - toplam 10
-AGIRLIK = {"kesinti": 4.0, "kayip": 2.0, "gecikme": 1.5, "jitter": 1.5, "wifi": 1.0}
-# İyi performansın ekleyebileceği en çok puan (toplam 3)
-KAZANC = {"gecikme": 1.0, "jitter": 0.8, "kayip": 0.7, "kesinti": 0.5}
+
+def kesinti_katsayisi(sn):
+    """Kısa kesinti daha az rahatsız eder."""
+    return 0.3 if sn <= 10 else 0.6 if sn <= 30 else 1.0
+
+
+def _egri(x, serbest, yari, us):
+    """1 = kusursuz; serbest + yari değerinde 0.5. Hiçbir noktada doygunlaşmaz."""
+    return max(0.01, 1.0 / (1.0 + (max(0.0, x - serbest) / yari) ** us))
+
+
+def _birlestir(alt):
+    """{ad: skor} -> 0-10 ağırlıklı geometrik ortalama (veri yoksa None)."""
+    var = {k: v for k, v in alt.items() if v is not None}
+    if not var:
+        return None
+    toplam = sum(AGIRLIK[k] for k in var)
+    return 10.0 * math.exp(sum(AGIRLIK[k] * math.log(v) for k, v in var.items()) / toplam)
+
+
+def _alt_skorlar(kopuk_yuzde, kayip, p50, p95, jit):
+    return {
+        "kesinti": _egri(kopuk_yuzde, 0, 2.0, 1.2),
+        "kayip": None if kayip is None else _egri(kayip, 0, 5.0, 1.3),
+        "gecikme": None if p50 is None else _egri(p50, 20, 100, 1.5),
+        "tepe": None if p95 is None else _egri(p95, 60, 400, 1.2),
+        "jitter": None if jit is None else _egri(jit, 5, 50, 1.2),
+    }
+
+
+def _guvenle(puan, izlenen):
+    g = min(1.0, izlenen / GUVENILIR_SN)
+    return g * puan + (1.0 - g) * NOTR_PUAN
+
+
+def _kaynak_puani(p, alan):
+    """'yerel' (Wi-Fi/modem) veya 'isp' puanı; ağ geçidi hiç yanıtlamadıysa None."""
+    izlenen = p.get("izlenen_sn")
+    if not izlenen or not p.get("gw_n") or p.get("yerel_hata") is None:
+        return None
+    gw = p["gw_topl"] / p["gw_n"]
+    if alan == "yerel":
+        hata, gecikme = p["yerel_hata"], _egri(gw, 5, 50, 1.5)
+    else:
+        hata = p["hata"] - p["yerel_hata"]
+        gecikme = None if p.get("p50") is None else _egri(p["p50"] - gw, 20, 100, 1.5)
+    puan = _birlestir({
+        "kesinti": _egri(p["kopuk_" + alan] / izlenen * 100.0, 0, 2.0, 1.2),
+        "kayip": _egri(hata / p["n"] * 100.0, 0, 5.0, 1.3),
+        "gecikme": gecikme})
+    return round(_guvenle(puan, izlenen), 1)
 
 
 def _sinirla(x, ust):
@@ -53,40 +98,44 @@ def ozet(a, simdi_acik_sn=0):
     kopuk_yuzde = kopuk / izlenen * 100.0 if izlenen else 0.0
     gun = izlenen / 86400.0
 
-    kopuk_puan = kopuk / max(izlenen, TABAN_SN) * 100.0
-    kayip_puan = p["hata"] / max(p["n"], TABAN_SN / 3.0) * 100.0
-    ceza = {
-        # %1 kopuk = 0,8 puan; %5 ve üstü = 4 puan
-        "kesinti": _sinirla(kopuk_puan * 0.8, AGIRLIK["kesinti"]),
-        # %5 paket kaybı = 2 puan
-        "kayip": _sinirla(kayip_puan * 0.4, AGIRLIK["kayip"]),
-        # 40 ms'ye kadar ceza yok, 200 ms'de tam ceza
-        "gecikme": _sinirla(((ort or 0.0) - 40.0) / 160.0 * AGIRLIK["gecikme"], AGIRLIK["gecikme"]),
-        # 5 ms'ye kadar ceza yok, 50 ms'de tam ceza
-        "jitter": _sinirla(((jit or 0.0) - 5.0) / 45.0 * AGIRLIK["jitter"], AGIRLIK["jitter"]),
-        # günde 4 Wi-Fi kopması = 1 puan (izlenen süre 1 günden kısaysa 1 gün sayılır)
-        "wifi": _sinirla(p["wifi_kopma_n"] / max(gun, 1.0) * 0.25, AGIRLIK["wifi"]),
-    }
+    p50, p95 = p.get("p50", ort), p.get("p95")
+    agirlikli = p.get("kopuk_agirlikli", p["kopuk_sn"])
+    if simdi_acik_sn > 0:
+        agirlikli += simdi_acik_sn * kesinti_katsayisi(simdi_acik_sn)
+    alt = _alt_skorlar(min(agirlikli, izlenen) / izlenen * 100.0 if izlenen else 0.0,
+                       kayip, p50, p95, jit)
 
-    if not izlenen:             # veri yok: puan tam taban puanıdır
-        ceza = dict.fromkeys(ceza, 0.0)
+    ceza = dict.fromkeys(AGIRLIK, 0.0)
+    olcum_puani = NOTR_PUAN
+    if izlenen:
+        ham = _birlestir(alt)
+        olcum_puani = _guvenle(ham, izlenen)
+        # kaybedilen puanı ölçütlere payları oranında dağıt
+        pay = {k: -AGIRLIK[k] * math.log(v) for k, v in alt.items() if v is not None}
+        toplam = sum(pay.values())
+        if toplam > 0:
+            ceza.update({k: (10.0 - ham) * v / toplam for k, v in pay.items()})
 
-    # Puanı yükseltenler: yalnızca yeterince izlenmiş ağlarda, iyi değerler için.
-    kazanc = dict.fromkeys(KAZANC, 0.0)
-    if izlenen >= GUVENILIR_SN and p["n"]:
-        if ort is not None:
-            kazanc["gecikme"] = KAZANC["gecikme"] if ort <= 25 else 0.5 if ort <= 40 else 0.0
-        if jit is not None:
-            kazanc["jitter"] = KAZANC["jitter"] if jit <= 3 else 0.5 if jit <= 8 else 0.0
-        if kayip is not None:
-            kazanc["kayip"] = KAZANC["kayip"] if p["hata"] == 0 else 0.4 if kayip <= 0.5 else 0.0
-        if kopuk <= 0:
-            kazanc["kesinti"] = KAZANC["kesinti"]
+    deneyim = a.get("deneyim")
+    puan = olcum_puani
+    if deneyim is not None:
+        puan = (1 - DENEYIM_AGIRLIK) * olcum_puani + DENEYIM_AGIRLIK * deneyim
+    puan = round(max(0.0, min(10.0, puan)), 1)
 
-    puan = round(max(0.0, min(10.0, TABAN_PUAN - sum(ceza.values()) + sum(kazanc.values()))), 1)
+    dilim = {}
+    for ad, s in (p.get("dilim") or {}).items():
+        dilim[ad] = ozet({**s, "ilk": a["ilk"], "son": a["son"]})["olcum_puani"]
     return {
         "puan": puan,
         "puan_guvenilir": izlenen >= GUVENILIR_SN,
+        "olcum_puani": round(olcum_puani, 1),
+        "deneyim_puani": None if deneyim is None else round(deneyim, 1),
+        "yerel_puani": _kaynak_puani(p, "yerel"),
+        "isp_puani": _kaynak_puani(p, "isp"),
+        "aksam_puani": dilim.get("aksam"),
+        "gece_puani": dilim.get("gece"),
+        "medyan_ping_ms": None if p50 is None else round(p50, 1),
+        "p95_ping_ms": None if p95 is None else round(p95, 1),
         "izlenen_saat": round(izlenen / 3600.0, 2),
         "kopuk_saat": round(kopuk / 3600.0, 2),
         "kopuk_yuzde": round(kopuk_yuzde, 2),
@@ -102,8 +151,6 @@ def ozet(a, simdi_acik_sn=0):
         "ilk_gorulme": a["ilk"],
         "son_gorulme": a["son"],
         "puan_kirilimi": {k: round(-v, 2) for k, v in ceza.items()},
-        "puan_kazanci": {k: round(v, 2) for k, v in kazanc.items()},
-        "puan_kazanci_toplam": round(sum(kazanc.values()), 2),
     }
 
 
@@ -147,9 +194,9 @@ def yaz(klasor, depo, simdi=None):
                  "sure_sn": (k["bit"] or simdi) - k["bas"],
                  "neden": NEDEN_ADI.get(k["neden"], k["neden"])}
                 for k in depo.kesintiler_ag(ssid, 200)],
-            "not": ("Puan 7'den başlar; son 24 saatteki (sıfırlandıysa sonrasındaki) kesinti oranı, paket kaybı, "
-                    "ortalama gecikme, jitter ve Wi-Fi kopmaları puanı düşürür "
-                    "(puan_kirilimi), iyi performans en çok 3 puan ekler (puan_kazanci). İzlenen süre 10 dakikadan azsa puan ön değerlendirmedir."),
+            "not": ("Ölçüm puanı alt skorların ağırlıklı geometrik ortalamasıdır "
+                    "(puan_kirilimi: kaybedilen puanlar). Günlük deneyim puanı %30 etkiler. "
+                    "2 saatten az izlenen ağın puanı ön değerlendirmedir."),
         }
         yol = os.path.join(klasor, dosya_adi(ssid))
         gecici = yol + ".tmp"

@@ -12,6 +12,8 @@ BOSLUK = 30       # ölçümler arası bu kadar sn fazlaysa (uyku/duraklatma) s�
 SAKLAMA_GUN = 30
 PUAN_PENCERE_SN = 24 * 3600   # puan son 24 saati değerlendirir; eski kesintiler puanı kalıcı düşürmez
 _PENCERE_ONBELLEK_SN = 60     # pencere sayaçları en fazla dakikada bir yeniden hesaplanır
+JITTER_UST_MS = 500
+DILIMLER = {"aksam": range(17, 23), "gece": range(0, 12)}   # yerel saat
 
 
 class Depo:
@@ -37,6 +39,8 @@ class Depo:
                 kopuk_sn REAL DEFAULT 0, en_uzun_sn REAL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS ag_ayar (
                 ssid TEXT PRIMARY KEY, sifirla_ts INTEGER);
+            CREATE TABLE IF NOT EXISTS deneyim (
+                ssid TEXT, gun TEXT, puan REAL, PRIMARY KEY (ssid, gun));
         """)
         # Eski sürümden gelen veritabanlarına ssid sütunu ekle
         for tablo in ("olcum", "kesinti"):
@@ -345,79 +349,75 @@ class Depo:
                                 (ssid,)).fetchone()
         return satir[0] if satir else None
 
+    # ------------------------------------------------------------ deneyim puanı
+    def deneyim_kaydet(self, ssid, puan, ts=None):
+        """O günün 0-10 deneyim puanını yazar; None puanı siler."""
+        gun = _gun(ts or time.time())
+        if puan is None:
+            self.db.execute("DELETE FROM deneyim WHERE ssid=? AND gun=?", (ssid, gun))
+        else:
+            self.db.execute("INSERT OR REPLACE INTO deneyim VALUES (?,?,?)",
+                            (ssid, gun, float(puan)))
+        self.db.commit()
+        self._pencere = None
+        self._trend = None
+
+    def deneyim_oku(self, ssid, ts=None):
+        r = self.db.execute("SELECT puan FROM deneyim WHERE ssid=? AND gun=?",
+                            (ssid, _gun(ts or time.time()))).fetchone()
+        return r[0] if r else None
+
+    def _deneyim_guncel(self, ssid, simdi):
+        """Bugünün puanı tam, dününki yarım ağırlıkla; ikisi de yoksa None."""
+        var = [(p, w) for p, w in ((self.deneyim_oku(ssid, simdi), 1.0),
+               (self.deneyim_oku(ssid, simdi - 86400), 0.5)) if p is not None]
+        return sum(p * w for p, w in var) / sum(w for _, w in var) if var else None
+
     # ------------------------------------------------------------ ağlar
     def _pencere_sayaclari(self):
-        """Son PUAN_PENCERE_SN saniyenin ağ başına sayaçları (puanlama için).
+        """Ağ başına puanlama sayaçları.
 
-        Birikimli sayaçlar hiç sıfırlanmadığı için eski bir kesinti puanı sonsuza
-        kadar aşağıda tutuyordu. Puan artık yalnızca son 24 saati değerlendirir;
-        bağlantı düzeldikçe puan da yükselir.
+        Son 24 saat alınır; 2 saatten az ölçüm varsa pencere geçmişe doğru
+        genişletilir. Sıfırlama öncesine hiç bakılmaz.
         """
         simdi = int(time.time())
         if (self._pencere is not None and simdi >= self._pencere_son
                 and simdi - self._pencere_son < _PENCERE_ONBELLEK_SN):
             return self._pencere
-        t0 = simdi - PUAN_PENCERE_SN
+        en_az = ag.GUVENILIR_SN // ARALIK
+        kesintiler = self._kapali_kesintiler()
         p = {}
-
-        def kayit(ssid):
-            if ssid is None:
-                return None
-            c = p.get(ssid)
-            if c is None:
-                c = dict.fromkeys(self._SAYAC_ALANLARI, 0)
-                c.update(ssid=ssid, ilk=t0, son=simdi, ms_max=None)
-                p[ssid] = c
-            return c
-
-        for ssid, n, n_ms, hata, ort, ms_max, gw_ort, gw_n in self.db.execute(
-                "SELECT ssid, COUNT(*), COUNT(ms), COALESCE(SUM(ms IS NULL),0), "
-                "AVG(ms), MAX(ms), AVG(gw), COUNT(gw) FROM olcum "
-                "LEFT JOIN ag_ayar USING (ssid) "
-                "WHERE ts > ? AND ts > COALESCE(sifirla_ts, 0) GROUP BY ssid", (t0,)):
-            c = kayit(ssid)
-            if c is None:
+        for ssid in list(self._ag):
+            sifir = self.puan_sifirlama_ts(ssid) or 0
+            sql = "SELECT ts, ms, gw FROM olcum WHERE ssid=? AND ts>? "
+            satirlar = self.db.execute(sql + "ORDER BY ts",
+                                       (ssid, max(sifir, simdi - PUAN_PENCERE_SN))).fetchall()
+            t0 = max(sifir, simdi - PUAN_PENCERE_SN)
+            if len(satirlar) < en_az:
+                satirlar = self.db.execute(sql + "ORDER BY ts DESC LIMIT ?",
+                                           (ssid, sifir, en_az)).fetchall()[::-1]
+                if satirlar:
+                    t0 = min(t0, satirlar[0][0] - ARALIK)
+            if not satirlar:
                 continue
-            c["n"] = n
-            c["hata"] = hata
-            c["ms_n"] = n_ms
-            c["ms_topl"] = (ort or 0.0) * n_ms
-            c["ms_max"] = ms_max
-            c["gw_n"] = gw_n
-            c["gw_topl"] = (gw_ort or 0.0) * gw_n
-            c["izlenen_sn"] = n * ARALIK
-
-        for ssid, jit in self.db.execute(
-                "SELECT ssid, AVG(fark) FROM ("
-                "  SELECT ssid, ABS(ms - LAG(ms) OVER (PARTITION BY ssid ORDER BY ts)) AS fark"
-                "  FROM olcum LEFT JOIN ag_ayar USING (ssid)"
-                "  WHERE ts > ? AND ts > COALESCE(sifirla_ts, 0) AND ms IS NOT NULL"
-                ") WHERE fark IS NOT NULL GROUP BY ssid", (t0,)):
-            c = kayit(ssid)
-            if c is not None and jit is not None:
-                c["jit_topl"] = jit
-                c["jit_n"] = 1
-
-        for ssid, adet, wifi, kopuk, en_uzun in self.db.execute(
-                "SELECT ssid, COUNT(*), COALESCE(SUM(neden = 'wifi'),0), "
-                "SUM(MIN(bitis, ?) - MAX(baslangic, bas0)), "
-                "MAX(MIN(bitis, ?) - MAX(baslangic, bas0)) "
-                "FROM (SELECT ssid, neden, baslangic, bitis, "
-                "      MAX(?, COALESCE(sifirla_ts, 0)) AS bas0 "
-                "      FROM kesinti LEFT JOIN ag_ayar USING (ssid)) "
-                "WHERE ssid IS NOT NULL AND bitis IS NOT NULL "
-                "AND baslangic < ? AND bitis > bas0 GROUP BY ssid",
-                (simdi, simdi, t0, simdi)):
-            c = kayit(ssid)
-            if c is None:
-                continue
-            c["kesinti_n"] = adet
-            c["wifi_kopma_n"] = wifi
-            c["kopuk_sn"] = kopuk or 0.0
-            c["en_uzun_sn"] = en_uzun or 0.0
-
+            c = _sayac_kur(ssid, satirlar, kesintiler.get(ssid, []), t0, simdi)
+            c["dilim"] = {}
+            for ad, saatler in DILIMLER.items():
+                secili = [r for r in satirlar if time.localtime(r[0]).tm_hour in saatler]
+                if secili:
+                    c["dilim"][ad] = _sayac_kur(ssid, secili, kesintiler.get(ssid, []),
+                                                t0, simdi, saatler)
+            p[ssid] = c
         self._pencere, self._pencere_son = p, simdi
         return p
+
+    def _kapali_kesintiler(self):
+        sonuc = {}
+        for ssid, bas, bit, neden in self.db.execute(
+                "SELECT ssid, baslangic, bitis, neden FROM kesinti "
+                "WHERE ssid IS NOT NULL AND bitis IS NOT NULL"):
+            sonuc.setdefault(ssid, []).append((bas, bit, neden))
+        return sonuc
 
     def ag_sayaclari(self):
         """{ssid: sayaç sözlüğü}. 'pencere' alanı puan penceresinin sayaçlarıdır."""
@@ -426,6 +426,7 @@ class Depo:
         for k, v in self._ag.items():
             c = dict(v)
             c["pencere"] = pencere.get(k)
+            c["deneyim"] = self._deneyim_guncel(k, int(time.time()))
             if c["pencere"] is None and self.puan_sifirlama_ts(k) is not None:
                 # birikimli sayaçlar sıfırlama öncesini de içerir, onlara dönülmez
                 bos = dict.fromkeys(self._SAYAC_ALANLARI, 0)
@@ -444,72 +445,21 @@ class Depo:
         if (self._trend is not None and gun == self._trend_gun
                 and simdi - self._trend_son < 300):
             return self._trend
-        bugun = simdi - simdi % 86400
-        baslangic = bugun - (gun - 1) * 86400
-        gunler = [baslangic + i * 86400 for i in range(gun)]
-
-        p = {}
-
-        def kayit(ssid, g):
-            if ssid is None:
-                return None
-            c = p.get((ssid, g))
-            if c is None:
-                c = dict.fromkeys(self._SAYAC_ALANLARI, 0)
-                c.update(ssid=ssid, ilk=g, son=g + 86399, ms_max=None)
-                p[(ssid, g)] = c
-            return c
-
-        for ssid, g, n, n_ms, hata, ort, ms_max, gw_ort, gw_n in self.db.execute(
-                "SELECT ssid, (ts/86400)*86400, COUNT(*), COUNT(ms), "
-                "COALESCE(SUM(ms IS NULL),0), AVG(ms), MAX(ms), AVG(gw), COUNT(gw) "
-                "FROM olcum WHERE ts >= ? GROUP BY ssid, 2", (baslangic,)):
-            c = kayit(ssid, g)
-            if c is None:
-                continue
-            c["n"], c["hata"], c["ms_n"] = n, hata, n_ms
-            c["ms_topl"] = (ort or 0.0) * n_ms
-            c["ms_max"] = ms_max
-            c["gw_n"] = gw_n
-            c["gw_topl"] = (gw_ort or 0.0) * gw_n
-            c["izlenen_sn"] = n * ARALIK
-
-        for ssid, g, jit in self.db.execute(
-                "SELECT ssid, gun, AVG(fark) FROM ("
-                "  SELECT ssid, (ts/86400)*86400 AS gun, ABS(ms - LAG(ms) OVER ("
-                "    PARTITION BY ssid, (ts/86400)*86400 ORDER BY ts)) AS fark"
-                "  FROM olcum WHERE ts >= ? AND ms IS NOT NULL"
-                ") WHERE fark IS NOT NULL GROUP BY ssid, gun", (baslangic,)):
-            c = kayit(ssid, g)
-            if c is not None and jit is not None:
-                c["jit_topl"] = jit
-                c["jit_n"] = 1
-
-        # kesintileri günlere böl (gece yarısını aşan kesintiler her güne kırpılır)
-        for k in self.kesintiler(100000):
-            if not k.get("ag"):
-                continue
-            bit = k["bit"] if k["bit"] is not None else simdi
-            for g in gunler:
-                if bit <= g or k["bas"] >= g + 86400:
-                    continue
-                sure = min(bit, g + 86400) - max(k["bas"], g)
-                if sure <= 0:
-                    continue
-                c = kayit(k["ag"], g)
-                if c is None:
-                    continue
-                c["kesinti_n"] += 1
-                if k["neden"] == "wifi":
-                    c["wifi_kopma_n"] += 1
-                c["kopuk_sn"] += sure
-                c["en_uzun_sn"] = max(c["en_uzun_sn"], sure)
-
+        t = time.localtime(simdi)
+        gunler = [int(time.mktime((t.tm_year, t.tm_mon, t.tm_mday - i, 0, 0, 0, 0, 0, -1)))
+                  for i in range(gun - 1, -1, -1)]
+        kesintiler = self._kapali_kesintiler()
         deger = {}
-        for (ssid, g), c in p.items():
-            if c["n"] <= 0:
-                continue
-            deger.setdefault(ssid, {})[g] = ag.ozet(c)["puan"]
+        for g, son in zip(gunler, gunler[1:] + [simdi + 1]):
+            gruplar = {}
+            for ssid, ts, ms, gw in self.db.execute(
+                    "SELECT ssid, ts, ms, gw FROM olcum WHERE ts >= ? AND ts < ? "
+                    "AND ssid IS NOT NULL ORDER BY ts", (g, son)):
+                gruplar.setdefault(ssid, []).append((ts, ms, gw))
+            for ssid, satirlar in gruplar.items():
+                c = _sayac_kur(ssid, satirlar, kesintiler.get(ssid, []), g, son)
+                veri = {**c, "ilk": g, "son": son, "deneyim": self.deneyim_oku(ssid, g)}
+                deger.setdefault(ssid, {})[g] = ag.ozet(veri)["puan"]
         sonuc = {ssid: [(g, d.get(g)) for g in gunler]
                  for ssid, d in deger.items()}
         self._trend, self._trend_son, self._trend_gun = sonuc, simdi, gun
@@ -530,3 +480,64 @@ class Depo:
             "COALESCE(SUM(ms IS NULL),0) FROM olcum").fetchone()
         return {"ilk": ilk, "son": son, "n": n, "ort": ort,
                 "kayip": (hata / n * 100.0) if n else None}
+
+
+def _gun(ts):
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
+def _yuzdelik(sirali, q):
+    return sirali[min(len(sirali) - 1, int(q * len(sirali)))] if sirali else None
+
+
+def _ortusen(bas, bit, saatler):
+    """[bas, bit) aralığının verilen yerel saatlere denk gelen süresi."""
+    if saatler is None:
+        return bit - bas
+    toplam, t = 0, bas
+    while t < bit:
+        z = time.localtime(t)
+        sonraki = min(bit, t + 3600 - z.tm_min * 60 - z.tm_sec)
+        if z.tm_hour in saatler:
+            toplam += sonraki - t
+        t = sonraki
+    return toplam
+
+
+def _sayac_kur(ssid, satirlar, kesintiler, t0, t1, saatler=None):
+    """(ts, ms, gw) satırları ve kesintilerden puanlama sayacı."""
+    c = dict.fromkeys(Depo._SAYAC_ALANLARI, 0)
+    mss = [m for _, m, _ in satirlar if m is not None]
+    gws = [g for _, _, g in satirlar if g is not None]
+    farklar, onceki = [], None
+    for ts, ms, _ in satirlar:
+        if ms is None:
+            continue
+        if onceki is not None and ts - onceki[0] <= BOSLUK:
+            farklar.append(min(abs(ms - onceki[1]), JITTER_UST_MS))
+        onceki = (ts, ms)
+    sirali = sorted(mss)
+    c.update(ssid=ssid, n=len(satirlar), izlenen_sn=len(satirlar) * ARALIK,
+             hata=len(satirlar) - len(mss), ms_n=len(mss), ms_topl=sum(mss),
+             ms_max=sirali[-1] if sirali else None, gw_n=len(gws), gw_topl=sum(gws),
+             jit_n=len(farklar), jit_topl=sum(farklar),
+             p50=_yuzdelik(sirali, 0.5), p95=_yuzdelik(sirali, 0.95),
+             yerel_hata=sum(1 for _, m, g in satirlar if m is None and g is None),
+             kopuk_agirlikli=0.0, kopuk_yerel=0.0, kopuk_isp=0.0,
+             pencere_baslangic=t0)
+    for bas, bit, neden in kesintiler:
+        a, b = max(bas, t0), min(bit, t1)
+        sure = _ortusen(a, b, saatler) if b > a else 0
+        if sure <= 0:
+            continue
+        agr = sure * ag.kesinti_katsayisi(bit - bas)
+        c["kesinti_n"] += 1
+        c["wifi_kopma_n"] += neden == "wifi"
+        c["kopuk_sn"] += sure
+        c["kopuk_agirlikli"] += agr
+        c["en_uzun_sn"] = max(c["en_uzun_sn"], sure)
+        if neden in ("wifi", "yerel"):
+            c["kopuk_yerel"] += agr
+        elif neden == "internet":
+            c["kopuk_isp"] += agr
+    return c

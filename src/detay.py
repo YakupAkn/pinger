@@ -9,7 +9,7 @@ import time
 from PySide6.QtCore import (QPointF, QRectF, QStandardPaths, Qt, QUrl,
                             Signal)
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QGridLayout,
+from PySide6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QMenu,
                                QMessageBox, QPushButton, QScrollArea,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
@@ -103,17 +103,14 @@ class PuanDagilimi(QWidget):
 
     SATIR = 23
     SIRA = [("kesinti", "Kesinti"), ("kayip", "Paket kaybı"),
-            ("gecikme", "Gecikme"), ("jitter", "Jitter"), ("wifi", "Wi-Fi kopma")]
-    KAZANC_SIRA = [("gecikme", "Düşük gecikme"), ("jitter", "Az dalgalanma"),
-                   ("kayip", "Kayıpsız"), ("kesinti", "Kesintisiz")]
+            ("gecikme", "Gecikme"), ("tepe", "Ani gecikme"), ("jitter", "Jitter")]
     RENK = {"kesinti": tema.KOTU, "kayip": tema.UYARI, "gecikme": tema.VURGU,
-            "jitter": tema.VURGU, "wifi": tema.UYARI}
+            "tepe": tema.VURGU, "jitter": tema.VURGU}
 
-    def __init__(self, degerler, mod="ceza", parent=None):
+    def __init__(self, degerler, parent=None):
         super().__init__(parent)
         self._degerler = degerler or {}
-        self._mod = mod
-        self._satirlar = self.KAZANC_SIRA if mod == "kazanc" else self.SIRA
+        self._satirlar = self.SIRA
         self.setMinimumHeight(self.SATIR * len(self._satirlar))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -121,19 +118,12 @@ class PuanDagilimi(QWidget):
         p = QPainter(self)
         p.setRenderHint(AA)
         w = self.width()
-        kazanc = self._mod == "kazanc"
         for i, (anahtar, ad) in enumerate(self._satirlar):
             y = i * self.SATIR
-            if kazanc:
-                deger = max(0.0, float(self._degerler.get(anahtar, 0.0)))
-                ust = ag.KAZANC[anahtar]
-                renk = tema.IYI
-                isaret = "+"
-            else:
-                deger = max(0.0, -float(self._degerler.get(anahtar, 0.0)))
-                ust = ag.AGIRLIK[anahtar]
-                renk = self.RENK[anahtar]
-                isaret = "−"
+            deger = max(0.0, -float(self._degerler.get(anahtar, 0.0)))
+            ust = 5.0          # çubuk 5 puanlık kayıpta dolar
+            renk = self.RENK[anahtar]
+            isaret = "−"
             p.setFont(font(11))
             p.setPen(tema.SOLUK)
             p.drawText(QRectF(0, y, 92, self.SATIR), SOL, ad)
@@ -849,8 +839,8 @@ class AgDetayi(_Detay):
         puan_satir = QHBoxLayout()
         puan_satir.setSpacing(5)
         renk = tema.puan_rengi(o["puan"])
-        puan_satir.addWidget(_etiket(tema.puan_metni(o["puan"]), 52, renk,
-                                     QFont.Weight.Light))
+        puan_et = _etiket(tema.puan_metni(o["puan"]), 52, renk, QFont.Weight.Light)
+        puan_satir.addWidget(puan_et)
         on = _etiket("/10", 15, tema.SOLUK)
         on.setContentsMargins(0, 0, 0, 10)
         puan_satir.addWidget(on, 0, Qt.AlignmentFlag.AlignBottom)
@@ -860,8 +850,22 @@ class AgDetayi(_Detay):
         if o["puan_guvenilir"]:
             sol.addWidget(_etiket("Son 24 saat değerlendirildi", 11, tema.SILIK))
         else:
-            sol.addWidget(_etiket("Ön değerlendirme · 10 dk'dan az izlendi",
+            sol.addWidget(_etiket("Ön değerlendirme · 2 saatten az izlendi",
                                   11, tema.UYARI))
+        sol.addWidget(_etiket("Bugünkü deneyimin (0-10)", 11, tema.SOLUK))
+        secim = QComboBox()
+        secim.addItems(["Puan verme"] + [str(i) for i in range(11)])
+        verilen = depo.deneyim_oku(ssid)
+        secim.setCurrentIndex(0 if verilen is None else int(verilen) + 1)
+
+        def deneyim_degisti(i):
+            depo.deneyim_kaydet(ssid, None if i == 0 else i - 1)
+            yeni = ag.ozet(depo.ag_sayaclari()[ssid], acik_sn)["puan"]
+            puan_et.setText(tema.puan_metni(yeni))
+            puan_et.setStyleSheet(f"color: {tema.puan_rengi(yeni).name()};")
+
+        secim.currentIndexChanged.connect(deneyim_degisti)
+        sol.addWidget(secim)
         sol.addStretch()
         sol_kap = QWidget()
         sol_kap.setLayout(sol)
@@ -879,9 +883,14 @@ class AgDetayi(_Detay):
         sag = QHBoxLayout()
         sag.setSpacing(20)
         sag.addLayout(bolum("PUAN DÜŞÜRENLER", tema.SOLUK,
-                            PuanDagilimi(o["puan_kirilimi"], "ceza")), 1)
-        sag.addLayout(bolum("PUAN YÜKSELTENLER", tema.IYI,
-                            PuanDagilimi(o["puan_kazanci"], "kazanc")), 1)
+                            PuanDagilimi(o["puan_kirilimi"])), 1)
+        alt_metin = "\n".join(
+            f"{ad}:  {'—' if o[k] is None else tema.puan_metni(o[k])}"
+            for ad, k in (("Yerel / Wi-Fi", "yerel_puani"), ("İnternet (ISP)", "isp_puani"),
+                          ("Akşam 17-23", "aksam_puani"), ("Gece 00-12", "gece_puani"),
+                          ("Ölçüm puanı", "olcum_puani")))
+        sag.addLayout(bolum("AYRI PUANLAR", tema.SOLUK,
+                            _etiket(alt_metin, 12, tema.METIN)), 1)
         sag_kap = QWidget()
         sag_kap.setLayout(sag)
         sh.addWidget(sag_kap, 1)
@@ -922,8 +931,10 @@ class AgDetayi(_Detay):
 
         kayip = o["paket_kaybi_yuzde"]
         kartlar = [
-            _kart("Ortalama gecikme", _ms(o["ortalama_ping_ms"]),
-                  "" if o["ortalama_ping_ms"] is None else "ms"),
+            _kart("Medyan gecikme", _ms(o["medyan_ping_ms"]),
+                  "" if o["medyan_ping_ms"] is None else "ms"),
+            _kart("p95 gecikme", _ms(o["p95_ping_ms"]),
+                  "" if o["p95_ping_ms"] is None else "ms"),
             _kart("En yüksek gecikme", _ms(o["en_yuksek_ping_ms"]),
                   "" if o["en_yuksek_ping_ms"] is None else "ms"),
             _kart("Jitter", _ms(o["jitter_ms"]),
@@ -958,10 +969,9 @@ class AgDetayi(_Detay):
         self.govde.addWidget(liste)
 
         not_metni = _etiket(
-            "Puan 10'dan başlar. Son 24 saatteki kesinti oranı, paket kaybı, "
-            "ortalama gecikme, jitter ve Wi-Fi kopmaları puanı düşürür; düşük "
-            "gecikme, az dalgalanma, kayıpsız ve kesintisiz bağlantı puanı geri "
-            "kazandırır (en çok +2 puan, toplam 10 ile sınırlı).", 11, tema.SILIK)
+            "Ölçüm puanı kesinti, paket kaybı, medyan ve p95 gecikme ile jitter'ın "
+            "ağırlıklı geometrik ortalamasıdır. Verdiğin günlük deneyim puanı sonucu "
+            "%30 etkiler.", 11, tema.SILIK)
         not_metni.setWordWrap(True)
         self.govde.addWidget(not_metni)
         self.govde.addStretch()

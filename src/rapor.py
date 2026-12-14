@@ -179,14 +179,15 @@ def kesinti_verisi(k, depo):
 def _ag_satirlari(veri):
     o = veri["ozet"]
     dusuren = "; ".join(f"{k} {v:.2f}" for k, v in o["puan_kirilimi"].items() if v)
-    yukselten = "; ".join(f"{k} +{v:.2f}" for k, v in o["puan_kazanci"].items() if v)
     return {
         "ag": veri["ag"], "puan": o["puan"],
         "izlenen_saat": o["izlenen_saat"], "kopuk_saat": o["kopuk_saat"],
         "kopuk_yuzde": o["kopuk_yuzde"], "kesinti_sayisi": o["kesinti_sayisi"],
         "ortalama_ping_ms": o["ortalama_ping_ms"], "jitter_ms": o["jitter_ms"],
         "paket_kaybi_yuzde": o["paket_kaybi_yuzde"],
-        "puan_dusurenler": dusuren, "puan_yukseltenler": yukselten,
+        "puan_dusurenler": dusuren,
+        **{k: o[k] for k in ("olcum_puani", "deneyim_puani", "yerel_puani", "isp_puani",
+                             "aksam_puani", "gece_puani", "medyan_ping_ms", "p95_ping_ms")},
     }
 
 
